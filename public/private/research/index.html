@@ -213,16 +213,19 @@
         </td>
         <td>
           <details class="raz dec-first" open><summary class="dec-h">Decisão</summary>
-          <p class="dec-lead">Ajuste de vol em duas camadas em todos os <code>*_av</code>:</p>
+          <p class="dec-lead">Desenho fechado no estudo em 28/11/2026 (uma linha por camada em <a href="/research/decisoes-mv-2026-11">Decisões por Camada</a>):</p>
           <ul class="dec">
-            <li>homocedastização: <b>modelo B</b> (21 dias, histórico de 5 anos, percentil 80)</li>
+            <li>camadas 1 e 2 em todo ativo que não é long-short, <b>inclusive o LO</b> (LO 100 do mvol + beta_lambda); os long-shorts numa segunda etapa</li>
+            <li>homocedastização: <b>modelo B</b> (21 dias, percentil 80, histórico de 1 ano crescendo até 5)</li>
             <li>vol scaling: <b>12% pela vol de 1 ano</b> da série homocedástica</li>
-            <li>alocadores pela <b>menor alavancagem entre 1 e 5 anos</b></li>
-            <li>LO via futuro de IBOV <b>numa segunda etapa</b></li>
-          </ul></details>
+            <li>misturas e alocadores com as entradas <b>na vol alvo</b> (LS a 10%), só a <b>correlação de 1 ano</b> estimada, proporções pelos orçamentos</li>
+            <li>LS: <b>mvol + beta_lambda</b></li>
+          </ul>
+          <p class="dec-lead">Em produção segue a transição (modelo B, 12% pela vol de 1 ano, alocadores pela menor alavancagem entre 1 e 5 anos, LO do Factors).</p></details>
           <details class="raz"><summary class="dec-h">Razões</summary>
           <ul class="dec">
-            <li><b>Futuro em vez das ações:</b> desde 2005, o Sharpe do LO com ajuste semanal é 0,75; com o futuro de IBOV, 0,74, e com o SMLL, 0,78, contra 0,63 do LO 100, com drawdown parecido (−25,2%, −27,3% e −25,5%, contra −44,4%). As ações ficam intactas.</li>
+            <li><b>No desenho (28/11, até 27/11):</b> Sharpe de 1,99 contra 1,88 da transição, cauda de 1,75 contra 1,81, drawdown de −10,0% contra −9,3%, 2026 com 15,6% contra 8,7%. A correlação de 1 ano ficou pela cauda (3 anos: 1,80 e −10,7%).</li>
+            <li><b>LO via IBOV:</b> descartado em 26/11 (o hedge com o índice tira a seleção do LO). Antes disso: desde 2005, o Sharpe do LO com ajuste semanal é 0,75; com o futuro de IBOV, 0,74, e com o SMLL, 0,78, contra 0,63 do LO 100, com drawdown parecido (−25,2%, −27,3% e −25,5%, contra −44,4%). As ações ficam intactas.</li>
             <li><b>Estimador e fonte da vol:</b> medir pela carteira de ações ou pela cota empata. Nas três camadas, o EWM deixa a vol só um pouco mais estável (oscilação da vol de 21 dias do Essencial de 0,29 para 0,28 desde 2017; desde 2008, de 0,28 para 0,29), com a mesma cauda e o mesmo Sharpe (1,91 contra 1,93 desde 2017, 1,84 contra 1,82 desde 2008), mas gira cerca de 40% mais nos ativos e mexe mais no LS (maior salto num dia de 8,6 para 11,5 p.p.). Fica a vol simples.</li>
             <li><b>Duas camadas:</b> o problema é a heterocedasticidade. Um alvo fixo direto na série corta tarde e realavanca rápido; primeiro o freio (o ativo contra a própria vol) deixa a série homocedástica, e só então o alvo a coloca na régua comum.</li>
             <li><b>Por que o B:</b> nos cinco ativos é o freio mais homocedástico: nos piores 5% dos dias, a vol de 21 dias fica em média 1,95 a 2,18 vezes a mediana dela com o B de 5 anos, contra 2,00 a 2,25 com o A de 5 anos e 2,71 a 3,40 no ativo; com o mesmo histórico, o B fica abaixo do A nas 25 combinações de ativo e histórico. O giro é baixo (1,1 a 1,4 vez o PL por ano). No A, o histórico de 5 anos é o melhor.</li>
@@ -231,7 +234,7 @@
             <li><b>Régua:</b> o hedge do dólar no timing do Brasil por consenso extremo conta como já adotado nas três cotas, para a comparação medir só o ajuste de vol.</li>
             <li><b>Duas etapas:</b> com o LO via IBOV, o retorno de 2026 (até 25/11) abre 1,1 p.p. sobre a produção, todo vindo do LO. A transição mantém o LO do Factors (8,3% contra 8,2% da produção) e muda todo o resto; o LO via IBOV vem depois. É a mesma metodologia, acompanhada em paralelo.</li>
             <li><b>Custo nos ativos do Brasil:</b> sozinhos, IBOV, SMLL, DI e dólar perdem Sharpe com a camada 2 de 1 ano, que realavanca depois de anos calmos. No fundo, isso não aparece.</li>
-            <li><b>Em aberto:</b> margem do hedge com IBOV; o momentum no LO fica para outro estudo.</li>
+            <li><b>Em aberto:</b> quando o desenho vai para produção; a camada 4 sobre o desenho; o momentum no LO fica para outro estudo.</li>
           </ul></details>
         </td>
         <td>
