@@ -860,6 +860,79 @@
     return true;
   }
 
+  var MENU_ITEM_SEL = ".updatemenu-header, .updatemenu-dropdown-button, .updatemenu-button";
+  var MENU_TAP_SLOP_PX = 10;
+
+  function menuItem(ev) {
+    var t = ev && ev.target;
+    return t && t.closest ? t.closest(MENU_ITEM_SEL) : null;
+  }
+
+  // Menu taps: mobile browsers (iOS Safari above all) do not reliably turn a tap on
+  // an SVG <g> into a click after Plotly redraws the menu, so after the first
+  // period change the dropdown stops opening. Take the tap ourselves: cancel the
+  // browser's emulated mouse/click and send one click to the header or option.
+  function bindMenuTap(gd) {
+    gd.addEventListener(
+      "touchstart",
+      function (ev) {
+        var el = ev.touches.length === 1 ? menuItem(ev) : null;
+        gd._libmainMenuTap = el
+          ? { el: el, x: ev.touches[0].clientX, y: ev.touches[0].clientY }
+          : null;
+      },
+      { passive: true, capture: true }
+    );
+    gd.addEventListener(
+      "touchmove",
+      function (ev) {
+        var tap = gd._libmainMenuTap;
+        var t = ev.touches[0];
+        if (!tap) return;
+        if (
+          ev.touches.length !== 1 ||
+          Math.abs(t.clientX - tap.x) > MENU_TAP_SLOP_PX ||
+          Math.abs(t.clientY - tap.y) > MENU_TAP_SLOP_PX
+        ) {
+          gd._libmainMenuTap = null;
+        }
+      },
+      { passive: true, capture: true }
+    );
+    gd.addEventListener(
+      "touchend",
+      function (ev) {
+        var tap = gd._libmainMenuTap;
+        var click;
+        gd._libmainMenuTap = null;
+        if (!tap || !tap.el.isConnected) return;
+        if (ev.cancelable) ev.preventDefault();
+        try {
+          click = new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            view: root,
+            clientX: tap.x,
+            clientY: tap.y,
+          });
+        } catch (e) {
+          click = root.document.createEvent("MouseEvents");
+          click.initMouseEvent("click", true, true, root, 1, 0, 0, tap.x, tap.y,
+            false, false, false, false, 0, null);
+        }
+        tap.el.dispatchEvent(click);
+      },
+      { passive: false, capture: true }
+    );
+    gd.addEventListener(
+      "touchcancel",
+      function () {
+        gd._libmainMenuTap = null;
+      },
+      { passive: true, capture: true }
+    );
+  }
+
   function bindTouch(gd) {
     var opts = { passive: true, capture: true };
     gd = plotEl(gd);
@@ -869,6 +942,7 @@
     gd._libmainTouch = true;
     gd.style.touchAction = "pan-y";
     gd.style.webkitTapHighlightColor = "transparent";
+    bindMenuTap(gd);
 
     // Capture on the graph div: inside the plot area the touch never reaches
     // Plotly's drag layer, which would set gd._dragging (blocks hover) and
@@ -878,7 +952,7 @@
       function (ev) {
         if (gd._context) gd._context.doubleClick = false;
         gd._libmainScrub = false;
-        if (ev.touches.length !== 1) return;
+        if (ev.touches.length !== 1 || menuItem(ev)) return;
         gd._dragging = false;
         if (touchHover(gd, ev.touches[0], false)) {
           gd._libmainScrub = true;
@@ -1046,7 +1120,7 @@
   }
 
   root.LibMainPlot = {
-    rev: 7,
+    rev: 8,
     bindAll: bindAll,
     bindTouch: bindTouch,
     bindTouchAll: bindTouchAll,
@@ -8615,7 +8689,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>base_consenso_hedge: 92s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/base_consenso_hedge/2026-11-28
+<pre>base_consenso_hedge: 91s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/base_consenso_hedge/2026-11-29
 </pre>
 </div>
 </div>
@@ -8629,7 +8703,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>b_v2: 87s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/b_v2/2026-11-28
+<pre>b_v2: 91s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/b_v2/2026-11-29
 </pre>
 </div>
 </div>
@@ -8643,7 +8717,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>b_futuro: 70s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/b_futuro/2026-11-28
+<pre>b_futuro: 70s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/b_futuro/2026-11-29
 </pre>
 </div>
 </div>
