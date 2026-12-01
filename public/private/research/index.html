@@ -25,6 +25,7 @@
   ol.pesq li { margin-bottom: 8px; }
   ol.pesq li span { display: block; color: var(--muted); font-size: 12px; }
   div.acomp { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+  ol.pesq.apx { list-style: none; padding-left: 0; }
   ul.perg { margin: 2px 0 0; padding-left: 16px; color: var(--muted); font-size: 12px; }
   ol.pesq ul.perg li { margin-bottom: 0; }
   details.pq summary { list-style: none; cursor: pointer; }
@@ -177,17 +178,24 @@
                 <li>Medir a vol no próprio fundo ou na carteira estratégica? Com que janela?</li>
                 <li>Como a camada no fundo se comporta em cada janela do alocador?</li>
               </ul></details></li>
-            <li><details class="pq"><summary><a href="/research/ewm-camadas-2026-11">Simples x EWM</a></summary>
+            <li><details class="pq"><summary><a href="/research/framework-mv-2026-11">Framework Camadas 1-4</a></summary>
+              <ul class="perg">
+                <li>Como o Essencial se interliga e onde age cada uma das quatro camadas, do ativo ao fundo?</li>
+                <li>O que está em produção, o que está só no estudo e o que fica por fora (os long-shorts)?</li>
+              </ul></details></li>
+          </ol>
+          <div class="acomp"><ol class="pesq apx">
+            <li><details class="pq"><summary><a href="/research/ewm-camadas-2026-11">Apêndice 1: Simples x EWM</a></summary>
               <ul>
                 <li>Com EWM do começo ao fim, nas quatro camadas do desenho eleito, o fundo fica mais seguro, mais homocedástico?</li>
                 <li>O EWM deixa o fundo mais homocedástico, com menos cauda? A que custo de giro?</li>
               </ul></details></li>
-            <li><details class="pq"><summary><a href="/research/fundo-vol-2026-11">Modelo A x Modelo B</a></summary>
+            <li><details class="pq"><summary><a href="/research/fundo-vol-2026-11">Apêndice 2: Modelo A x Modelo B</a></summary>
               <ul class="perg">
                 <li>Com o modelo A no lugar do B na camada 1, do começo ao fim do desenho eleito, o fundo fica diferente?</li>
                 <li>Qual é mais homocedástico, por série e no fundo, e a que custo de giro?</li>
               </ul></details></li>
-            <li><details class="pq"><summary><a href="/research/lo-vol-scaling-2026-11">Long Only Vol Scaled by Market</a></summary>
+            <li><details class="pq"><summary><a href="/research/lo-vol-scaling-2026-11">Apêndice 3: Long Only Vol Scaled by Market</a></summary>
               <ul class="perg">
                 <li>Por que IBOV e SMLL servem: o LO, o IBOV e o SMLL são o mesmo risco?</li>
                 <li>Dá para ajustar a vol do LO com IBOV ou SMLL, sem mexer na carteira de ações?</li>
@@ -195,19 +203,14 @@
                 <li>Medir a vol pela carteira de ações, como o Factors, em vez da cota, muda o resultado?</li>
                 <li><strong>Decisão (26/11/2026):</strong> não vai para o fundo; ver <a href="/research/alocadores-2026-11#lo_ibov">Camada 3 → O LO via IBOV no Portfólio</a></li>
               </ul></details></li>
-            <li><details class="pq"><summary><a href="/research/camadas-factors-2026-11">Camadas em Factors</a></summary>
+            <li><details class="pq"><summary><a href="/research/camadas-factors-2026-11">Apêndice 4: Camadas em Factors</a></summary>
               <ul class="perg">
                 <li>A camada 1 (modelo B) no lugar do ajuste de vol do Factors (alvo de 21%, 21 dias, teto de 100%) nos LOs: como ficam a cauda, o Sharpe e o giro?</li>
                 <li>Medir pela cota do LO 100 ou pela carteira do dia? Com 1, 3 ou 5 anos de histórico, quantas ações saem do cálculo?</li>
                 <li>Desligar o freio na mediana é exigente demais? E no p60 ou no p70?</li>
               </ul></details></li>
-            <li><details class="pq"><summary><a href="/research/framework-mv-2026-11">Managed Volatility Framework</a></summary>
-              <ul class="perg">
-                <li>Como o Essencial se interliga e onde age cada uma das quatro camadas, do ativo ao fundo?</li>
-                <li>O que está em produção, o que está só no estudo e o que fica por fora (os long-shorts)?</li>
-              </ul></details></li>
-          </ol>
-          <div class="acomp"><ol class="pesq" start="11">
+          </ol></div>
+          <div class="acomp"><ol class="pesq" start="7">
             <li><details class="pq"><summary><a href="/research/ajuste-vol">Monitoramento Live</a></summary>
               <ul class="perg">
                 <li>produção (com o hedge de consenso)</li>
