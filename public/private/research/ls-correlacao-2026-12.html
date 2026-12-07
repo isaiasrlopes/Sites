@@ -238,7 +238,8 @@
 <li><strong>O mecanismo existe:</strong> no quintil de correlação mais alta (vs a mediana), 0,92 medida vira 0,87 realizada nos 63 dias seguintes.</li>
 <li><strong>Sem teto, o LS roda ~10% acima do alvo</strong> (13,2% para 12%, como os 10,8–10,9% com alvo de 10%). O teto põe no alvo.</li>
 <li><strong>Desloca a distribuição inteira</strong>, não só os picos: p5 8,0 → 6,9, mediana 12,1 → 11,1, p95 18,7 → 17,4, p99 23,7 → 20,6. O teto age em 60% dos dias e corta os de correlação alta, calmos ou não.</li>
-<li><strong>O Sharpe, que não depende do nível da vol, sobe nas quatro:</strong> com significância nas por beta (t 2,2 e 2,6); no vol e no mvol, pouco (t 0,7 e 0,9), e ali o ganho é sobretudo cumprir o alvo. (Comparar com a versão sem teto escalada para a mesma vol foi descartado: a escala só se conhece depois, 07/12.)</li>
+<li><strong>Controle a posteriori: teto × corte por igual na mesma vol</strong> (a versão sem teto escalada para a vol da com teto, escala 0,90, alvo equivalente ~10,85%; impossível de saber antes, serve só para separar o efeito de baixar a vol do efeito de escolher os dias): o teto tem drawdown 1,2 a 3,7 p.p. menor e retorno 0,3 a 1,4 p.p. a.a. maior nas quatro; o corte por igual tem 1–2 p.p. menos dias acima de 15%. A forma da distribuição da vol é parecida; o que muda é quando o risco é cortado.</li>
+<li><strong>O Sharpe, que não depende do nível da vol, sobe nas quatro:</strong> com significância nas por beta (t 2,2 e 2,6); no vol e no mvol, pouco (t 0,7 e 0,9), e ali o ganho é sobretudo cumprir o alvo.</li>
 <li><strong>Drawdown menor nas quatro neutralizações</strong>, mais nas por beta. A hipótese de que o DD maior do beta_lambda vinha da falta do teto se confirma em parte: o teto tira 4,6 e 6,5 p.p., mas com ele beta_lambda e beta_ds ainda ficam ~9–10 p.p. abaixo do vol.</li>
 <li><strong>Custo:</strong> retorno proporcional ao risco a menos (21,4% → 19,6% a.a. sobre o CDI), com Sharpe igual ou maior; perde em 15 de 19 anos.</li>
 <li><strong>Ressalva:</strong> pela vol à frente por quintil, a cota sem teto não fica pior nos dias de correlação alta (12,4–13,9% em todos os quintis, nas quatro). O teto chega ao alvo na média com vol abaixo do alvo nesses dias (10,1% no quintil mais alto). O ganho é de nível e drawdown, não uma previsão da vol de cada regime.</li>
@@ -246,6 +247,7 @@
 <h2>Em aberto</h2>
 <ul>
 <li><strong>Teto só no portfólio</strong> (fatores sem teto, teto só nas estratégias que juntam fatores): <code>ls</code> 1,58 (t +1,5), mas os fatores passam 15% dos dias com vol21 &gt; 15% (produção 9%). Sem decisão.</li>
+<li><strong>Subestimação geral da vol do LS (para o estudo de scaling, 07/12):</strong> sem teto, a vol à frente fica ~10% acima do alvo em todos os quintis de correlação, inclusive no Q1; o teto chega a 12% na média por compensação (Q1 13,2%, Q5 10,1%). A causa não é a correlação; suspeita: a covariância de 126 dias que monta e escala a carteira.</li>
 <li><strong>Janela de scaling do LS de 126 × 260 dias:</strong> modelos <code>*_w260_*</code> no clone, em espera.</li>
 </ul>
 <p>O quality com 5 blocos (04/12, mesmo clone) é outra pergunta e não entra aqui.</p>
