@@ -64,6 +64,12 @@
   details.tl:not([open]) ul.plano li:not(.next) { display: none; }
   details.tl summary::after { content: "linha completa ▸"; display: block; margin: 4px 0 0 22px; color: var(--muted); font-size: 12px; }
   details.tl[open] summary::after { content: "recolher ▴"; }
+  details.et summary { list-style: none; cursor: pointer; color: var(--muted); font-size: 13px; }
+  details.et summary::-webkit-details-marker { display: none; }
+  details.et summary::after { content: "▸"; display: inline-block; margin-left: 6px; transition: transform .15s; }
+  details.et[open] summary { margin-bottom: 8px; }
+  details.et[open] summary::after { transform: rotate(90deg); }
+  p.dec-lead.dec-top { margin: 0 0 2px; }
   .legenda { margin-top: 18px; color: var(--muted); font-size: 12px; }
   .legenda i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 12px; vertical-align: middle; }
   @media (max-width: 760px) {
@@ -79,7 +85,7 @@
 <body>
 <main>
   <h1>Pesquisas</h1>
-  <p class="sub">Uma linha por pesquisa. As etapas de cada pesquisa estão em ordem: cada uma parte da conclusão da anterior. O relatório de cada etapa fica congelado na data em que foi feito; a decisão e a timeline ficam aqui para serem acompanhados e não dependerem do retorno de curto prazo.</p>
+  <p class="sub">Uma linha por pesquisa; clique nas etapas, na decisão ou na timeline para abrir. As etapas de cada pesquisa estão em ordem: cada uma parte da conclusão da anterior. O relatório de cada etapa fica congelado na data em que foi feito; a decisão e a timeline ficam aqui para serem acompanhados e não dependerem do retorno de curto prazo.</p>
   <table>
     <colgroup><col class="c-tema"><col class="c-pesq"><col class="c-dec"><col class="c-time"></colgroup>
     <thead>
@@ -88,7 +94,7 @@
     <tbody>
       <tr>
         <td class="tema">Neutralização do L&amp;S: Impactos nos Choques de Mercado<span>início 05/10/26</span><span>fim 13/11/26</span></td>
-        <td>
+        <td><details class="et"><summary>3 etapas · monitoramento</summary>
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/neutralizacao-2026-11">Choques de Mercado</a></summary>
               <ul class="perg">
@@ -111,15 +117,10 @@
                 <li>vol, mvol, mqvol</li>
                 <li>beta_lambda, beta_ds</li>
               </ul></details></li>
-          </ol></div>
+          </ol></div></details>
         </td>
         <td>
-          <details class="raz dec-first" open><summary class="dec-h">Decisão</summary>
-          <p class="dec-lead">Alteração do método de neutralização:</p>
-          <ul class="dec">
-            <li>de vol (2m)</li>
-            <li>para <b>mvol (2m|12m) + beta_lambda</b></li>
-          </ul></details>
+          <p class="dec-lead dec-top">Neutralização de vol (2m) para <b>mvol (2m|12m) + beta_lambda</b>.</p>
           <details class="raz"><summary class="dec-h">Razões</summary>
           <ul class="dec">
             <li><b>β do LS ao LO:</b> de 0,18 para 0,04, e a correlação, de 0,25 para 0,06. Contra o LO 100: de 0,13 para 0,03.</li>
@@ -146,7 +147,7 @@
       </tr>
       <tr>
         <td class="tema">Managed Volatility<span>início 18/11/26</span><span>fim 30/11/26</span></td>
-        <td>
+        <td><details class="et"><summary>6 etapas · 4 apêndices · monitoramento</summary>
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/fundamentos-vol-2026-11">Fundamentos</a></summary>
               <ul class="perg">
@@ -217,11 +218,11 @@
                 <li>transição: modelo B, LO do Factors</li>
                 <li>futura: modelo B, LO via IBOV</li>
               </ul></details></li>
-          </ol></div>
+          </ol></div></details>
         </td>
         <td>
-          <details class="raz dec-first" open><summary class="dec-h">Decisão</summary>
-          <p class="dec-lead">Estudo fechado e implementado em 30/11/2026. O esquema completo está no <a href="/research/framework-mv-2026-11">Framework Camadas 1-4</a>.</p>
+          <p class="dec-lead dec-top">Estudo fechado e implementado em 30/11/2026. O esquema completo está no <a href="/research/framework-mv-2026-11">Framework Camadas 1-4</a>.</p>
+          <details class="raz"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li><b>Camada 1, Homocedastização (modelo B):</b> em cada ativo*, se σ<sub>21d</sub> &gt; p80(σ<sub>21d</sub> do histórico), k<sub>1</sub> = mediana(σ<sub>21d</sub> do histórico) ÷ σ<sub>21d</sub>; senão, k<sub>1</sub> = 1. Histórico de 1 ano crescendo até 5; banda de 10%; k<sub>1</sub> ≤ 1.</li>
             <li><b>Camada 2, Volatility Scaling:</b> a série que sai da camada 1, já homocedástica, é ajustada para 12% de vol, medida em 1 ano, todo dia. Assim todos os ativos entram nas misturas na mesma régua.</li>
@@ -258,7 +259,7 @@
       </tr>
       <tr>
         <td class="tema">Padrão do LS de Size<span>início 01/12/26</span><span>fim 04/12/26</span></td>
-        <td>
+        <td><details class="et"><summary>1 etapa · 1 apêndice</summary>
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/size-ls-2026-12">Padrão do Size</a></summary>
               <ul class="perg">
@@ -272,11 +273,11 @@
               <ul class="perg">
                 <li>Cada perna com freio e camada 2 na própria cota, sem neutralizar, ganha da produção?</li>
               </ul></details></li>
-          </ol></div>
+          </ol></div></details>
         </td>
         <td>
-          <details class="raz dec-first" open><summary class="dec-h">Decisão</summary>
-          <p class="dec-lead">Size em produção desde 02/12/2026:</p>
+          <p class="dec-lead dec-top">Em produção desde 02/12/2026: mvol, LS a 12% pela vol de 1 ano com teto de correlação, diário.</p>
+          <details class="raz"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li>neutralização <b>mvol [42, 247]</b>, com a menor razão L/S e a mesma janela nas duas pernas</li>
             <li><b>LS a 12%</b> pela vol de 1 ano do próprio LS</li>
@@ -306,7 +307,7 @@
       </tr>
       <tr>
         <td class="tema">Correlação entre Pernas no LS do Factors<span>início 02/12/26</span><span>fim 04/12/26</span></td>
-        <td>
+        <td><details class="et"><summary>1 etapa · 1 apêndice</summary>
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/ls-correlacao-2026-12">Teto de Correlação no Factors</a></summary>
               <ul class="perg">
@@ -321,11 +322,11 @@
                 <li>As pernas como no size antigo (freio e camada 2 na cota, sem neutralizar) ganham da produção?</li>
                 <li>Teto só nas estratégias que juntam fatores?</li>
               </ul></details></li>
-          </ol></div>
+          </ol></div></details>
         </td>
         <td>
-          <details class="raz dec-first" open><summary class="dec-h">Decisão</summary>
-          <p class="dec-lead">Em produção desde 02/12/2026:</p>
+          <p class="dec-lead dec-top">Em produção desde 02/12/2026: teto de correlação, fatores e LS a 12% e pernas a 2× o alvo do fator.</p>
+          <details class="raz"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li><b>teto na correlação</b> entre as pernas (<code>LegsCap.median</code>, 5 anos) nos fatores e no LS</li>
             <li>fatores e LS a <b>12%</b> (neutralidade e scaling)</li>
