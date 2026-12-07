@@ -65,7 +65,8 @@
   details.dc[open] > summary::after, details.tlx[open] > summary::after { transform: rotate(90deg); }
   details.tlx > summary { color: var(--muted); font-size: 13px; }
   details.tlx[open] > summary { margin-bottom: 8px; }
-  details.dc[open] > summary { margin-bottom: 4px; }
+  details.dc > summary { color: var(--muted); font-size: 13px; }
+  details.dc[open] > summary { margin-bottom: 8px; }
   details.et summary { list-style: none; cursor: pointer; color: var(--muted); font-size: 13px; }
   details.et summary::-webkit-details-marker { display: none; }
   details.et summary::after { content: "▸"; display: inline-block; margin-left: 6px; transition: transform .15s; }
@@ -122,7 +123,8 @@
           </ol></div></details>
         </td>
         <td>
-          <details class="dc"><summary>Neutralização de vol (2m) para <b>mvol (2m|12m) + beta_lambda</b>.</summary>
+          <details class="dc"><summary>decidida 13/11 · razões</summary>
+          <p class="dec-lead dec-top">Neutralização de vol (2m) para <b>mvol (2m|12m) + beta_lambda</b>.</p>
           <details class="raz"><summary class="dec-h">Razões</summary>
           <ul class="dec">
             <li><b>β do LS ao LO:</b> de 0,18 para 0,04, e a correlação, de 0,25 para 0,06. Contra o LO 100: de 0,13 para 0,03.</li>
@@ -223,7 +225,8 @@
           </ol></div></details>
         </td>
         <td>
-          <details class="dc"><summary>Estudo fechado e implementado em 30/11/2026. O esquema completo está no <a href="/research/framework-mv-2026-11">Framework Camadas 1-4</a>.</summary>
+          <details class="dc"><summary>em produção desde 30/11 · decisão · razões</summary>
+          <p class="dec-lead dec-top">Estudo fechado e implementado em 30/11/2026. O esquema completo está no <a href="/research/framework-mv-2026-11">Framework Camadas 1-4</a>.</p>
           <details class="raz"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li><b>Camada 1, Homocedastização (modelo B):</b> em cada ativo*, se σ<sub>21d</sub> &gt; p80(σ<sub>21d</sub> do histórico), k<sub>1</sub> = mediana(σ<sub>21d</sub> do histórico) ÷ σ<sub>21d</sub>; senão, k<sub>1</sub> = 1. Histórico de 1 ano crescendo até 5; banda de 10%; k<sub>1</sub> ≤ 1.</li>
@@ -278,7 +281,8 @@
           </ol></div></details>
         </td>
         <td>
-          <details class="dc"><summary>Em produção desde 02/12/2026: mvol, LS a 12% pela vol de 1 ano com teto de correlação, diário.</summary>
+          <details class="dc"><summary>em produção desde 02/12 · decisão · razões</summary>
+          <p class="dec-lead dec-top">Em produção desde 02/12/2026: mvol, LS a 12% pela vol de 1 ano com teto de correlação, diário.</p>
           <details class="raz"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li>neutralização <b>mvol [42, 247]</b>, com a menor razão L/S e a mesma janela nas duas pernas</li>
@@ -327,7 +331,8 @@
           </ol></div></details>
         </td>
         <td>
-          <details class="dc"><summary>Em produção desde 02/12/2026: teto de correlação, fatores e LS a 12% e pernas a 2× o alvo do fator.</summary>
+          <details class="dc"><summary>em produção desde 02/12 · decisão · razões</summary>
+          <p class="dec-lead dec-top">Em produção desde 02/12/2026: teto de correlação, fatores e LS a 12% e pernas a 2× o alvo do fator.</p>
           <details class="raz"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li><b>teto na correlação</b> entre as pernas (<code>LegsCap.median</code>, 5 anos) nos fatores e no LS</li>
