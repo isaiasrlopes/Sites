@@ -16,6 +16,7 @@
   code { font-family: Consolas, ui-monospace, monospace; font-size: 13px; background: #f1f1ee; padding: 1px 4px;
           border-radius: 3px; overflow-wrap: anywhere; }
   .scroll { overflow-x: auto; margin: 12px 0; }
+  .rel { background: #f1f1ee; border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 4px; }
   table { border-collapse: collapse; font-size: 14px; width: 100%; }
   th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--line); padding: 6px 10px; }
   td { border-bottom: 1px solid var(--line); padding: 6px 10px; }
@@ -23,6 +24,7 @@
   @media (max-width: 760px) { main { margin: 0; padding: 20px 16px; border-radius: 0; } table { font-size: 13px; } }
 </style></head>
 <body><main><h1>Correlação entre Pernas no LS do Factors (12/2026)</h1>
+<p class="rel"><a href="/research/ls-teto-2026-12">→ Relatório com os gráficos: Evidência do Teto de Correlação</a></p>
 <p>Nasceu do <a href="/research/size-ls-2026-12">Padrão do LS de Size</a>. Lá, o drawdown do size vinha do nível do LS: com as pernas muito correlacionadas, a vol medida do spread cai e o gross sobe. A pergunta dele em 02/12/2026 foi se o Factors tem o mesmo risco latente.</p>
 <h2>Pergunta</h2>
 <p>Todo long-short do Factors (cada fator, pelo <code>factors_params</code>, e os LS, pelo <code>ls_params</code>) é escalado pela vol ex-ante da carteira do dia em 126 dias. A correlação entre a cesta comprada e a vendida entra embutida nessa vol. Quando as cestas andam juntas, a vol medida cai e o gross sobe; se a correlação descola de repente, o gross alto já está montado. Esse mecanismo esconde risco, e dá para controlá-lo sem olhar o futuro?</p>
@@ -205,40 +207,41 @@
 <tr>
   <td>vol, sem → com</td>
   <td>13,2% → 11,9%</td>
-  <td>22,1% → 12,6%</td>
+  <td>22,2% → 12,6%</td>
   <td>−21,9% → −17,6%</td>
   <td>1,54 → 1,56 (+0,7)</td>
 </tr>
 <tr>
   <td>mvol</td>
   <td>13,4% → 12,1%</td>
-  <td>23,6% → 14,4%</td>
+  <td>23,7% → 14,5%</td>
   <td>−24,1% → −20,9%</td>
   <td>1,47 → 1,50 (+0,9)</td>
 </tr>
 <tr>
   <td>beta_lambda</td>
   <td>13,5% → 12,1%</td>
-  <td>23,3% → 14,6%</td>
+  <td>23,4% → 14,7%</td>
   <td>−32,4% → −27,8%</td>
-  <td>1,48 → 1,56 (+2,1)</td>
+  <td>1,48 → 1,56 (+2,2)</td>
 </tr>
 <tr>
   <td>beta_ds</td>
   <td>13,6% → 12,2%</td>
-  <td>22,1% → 13,5%</td>
+  <td>22,2% → 13,6%</td>
   <td>−32,7% → −26,2%</td>
   <td>1,39 → 1,48 (+2,6)</td>
 </tr>
 </tbody>
 </table></div>
 <ul>
-<li><strong>O mecanismo existe:</strong> no quintil de correlação mais alta (vs a mediana), 0,923 medida vira 0,868 realizada nos 63 dias seguintes.</li>
+<li><strong>O mecanismo existe:</strong> no quintil de correlação mais alta (vs a mediana), 0,92 medida vira 0,87 realizada nos 63 dias seguintes.</li>
 <li><strong>Sem teto, o LS roda ~10% acima do alvo</strong> (13,2% para 12%, como os 10,8–10,9% com alvo de 10%). O teto põe no alvo.</li>
 <li><strong>Desloca a distribuição inteira</strong>, não só os picos: p5 8,0 → 6,9, mediana 12,1 → 11,1, p95 18,7 → 17,4, p99 23,7 → 20,6. O teto age em 60% dos dias e corta os de correlação alta, calmos ou não.</li>
+<li><strong>Teto × alvo menor</strong> (a versão sem teto escalada para a mesma vol, alvo equivalente ~10,9%): o teto tem drawdown 1,2 a 3,7 p.p. menor e retorno 0,3 a 1,4 p.p. a.a. maior nas quatro; o alvo menor tem 1–2 p.p. menos dias acima de 15%. A forma da distribuição é parecida; o que muda é quando: o teto tira risco dos dias de correlação alta e deixa os outros como estão. No vol e no mvol, o teto é quase um alvo menor (t 0,7 e 0,9); nas por beta, vale além do alvo (t 2,2 e 2,6).</li>
 <li><strong>Drawdown menor nas quatro neutralizações</strong>, mais nas por beta. A hipótese de que o DD maior do beta_lambda vinha da falta do teto se confirma em parte: o teto tira 4,6 e 6,5 p.p., mas com ele beta_lambda e beta_ds ainda ficam ~9–10 p.p. abaixo do vol.</li>
 <li><strong>Custo:</strong> retorno proporcional ao risco a menos (21,4% → 19,6% a.a. sobre o CDI), com Sharpe igual ou maior; perde em 15 de 19 anos.</li>
-<li><strong>Ressalva:</strong> pela vol à frente por quintil, a cota sem teto não fica pior nos dias de correlação alta (12,4–13,3% em todos). O teto chega ao alvo na média com vol abaixo do alvo nesses dias (10,1% no quintil mais alto). O ganho é de nível e drawdown, não uma previsão da vol de cada regime.</li>
+<li><strong>Ressalva:</strong> pela vol à frente por quintil, a cota sem teto não fica pior nos dias de correlação alta (12,4–13,9% em todos os quintis, nas quatro). O teto chega ao alvo na média com vol abaixo do alvo nesses dias (10,1% no quintil mais alto). O ganho é de nível e drawdown, não uma previsão da vol de cada regime.</li>
 </ul>
 <h2>Em aberto</h2>
 <ul>
