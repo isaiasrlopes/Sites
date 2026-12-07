@@ -125,6 +125,121 @@
 </ul>
 <p>Descartado por ele: <strong>o beta abre</strong>. O cego saiu do estudo.</p>
 <p>Curiosidade, sem decisão: o scaling a 12% no fim da cadeia do timing desfaz o sinal de tamanho de exposição.</p>
+<h2>Mediana × p80 (07/12/2026)</h2>
+<p>Pergunta dele: por que a mediana, e não o p80, como referência de correlação &quot;realmente alta&quot;, na lógica do freio? A mediana veio do caminho do size, nunca foi comparada. Grade fixada antes, só o modelo <code>vol</code>, clone <code>C:\ProjetosDev\Factors_legs_p80</code> (cortado da produção 44ed0f8):</p>
+<ul>
+<li><code>cap_ctrl</code>: produção (idêntico ao <code>output/prod</code>, diferença 0);</li>
+<li><code>cap_p80</code>: ρ = min(ρ da janela, p80 de 5 anos);</li>
+<li><code>cap_p80_median</code>: acima do p80, ρ = mediana; o corte só muda com a banda de 0,10 do freio.</li>
+</ul>
+<p>No <code>ls</code>, desde 2008:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th></th>
+  <th>mediana (prod)</th>
+  <th>p80</th>
+  <th>gatilho p80 → mediana</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>vol realizada</td>
+  <td>11,9%</td>
+  <td>12,7%</td>
+  <td>12,3%</td>
+</tr>
+<tr>
+  <td>vol21 &gt; 15% (% dos dias)</td>
+  <td>12,6</td>
+  <td>17,9</td>
+  <td>16,1</td>
+</tr>
+<tr>
+  <td>gross, quartil baixo → alto da correlação</td>
+  <td>2,09 → 2,00</td>
+  <td>2,11 → 2,28</td>
+  <td>2,11 → 2,07</td>
+</tr>
+<tr>
+  <td>Sharpe (t)</td>
+  <td>1,56</td>
+  <td>1,57 (+0,44)</td>
+  <td>1,56 (−0,34)</td>
+</tr>
+<tr>
+  <td>pior queda</td>
+  <td>−12,8%</td>
+  <td>−14,4%</td>
+  <td>−13,2%</td>
+</tr>
+<tr>
+  <td>giro</td>
+  <td>17,5</td>
+  <td>19,2</td>
+  <td>19,0</td>
+</tr>
+<tr>
+  <td>YTD 2026</td>
+  <td>12,3%</td>
+  <td>16,3%</td>
+  <td>11,7%</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>As duas reprovam no item 1:</strong> mais dias com vol acima de 15% (+42% e +28%), vol acima do alvo, e o gross volta a subir com a correlação no p80. Nenhum Sharpe melhor com significância, nem no <code>ls</code> nem nos fatores. O Essencial (item 6) não rodou, porque o critério exige passar em 1–5. A mediana fica.</p>
+<p>Leitura: o teto corta em ~60% das datas, e esse corte &quot;em situação normal&quot; é o que segura a vol no alvo. Com ρ alto, a vol do spread é muito sensível (∝ √(1−ρ)), então esperar o p80 deixa o gross alto justamente nas correlações de 0,90–0,92, ainda perigosas. O gatilho com banda fica no meio e mais gira. Saídas apagadas; tabela em <code>C:\ProjetosDev\Factors_legs_p80\research</code>.</p>
+<h2>Evidência empírica do teto (07/12/2026)</h2>
+<p>Pergunta dele: o teto vale a pena por alguma métrica, além da teoria? <a href="/research/ls-teto-2026-12">Relatório com gráficos e tabelas</a>: sem teto (clone, mesmo input de 07/12) contra a produção, nas quatro neutralizações. Desde 2008, drawdown sobre o CDI (por isso maior que a &quot;pior queda&quot; da tabela acima, que é retorno total).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th><code>ls</code></th>
+  <th>vol</th>
+  <th>vol21 &gt; 15%</th>
+  <th>DD s/ CDI</th>
+  <th>Sharpe (t)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>vol, sem → com</td>
+  <td>13,2% → 11,9%</td>
+  <td>22,1% → 12,6%</td>
+  <td>−21,9% → −17,6%</td>
+  <td>1,54 → 1,56 (+0,7)</td>
+</tr>
+<tr>
+  <td>mvol</td>
+  <td>13,4% → 12,1%</td>
+  <td>23,6% → 14,4%</td>
+  <td>−24,1% → −20,9%</td>
+  <td>1,47 → 1,50 (+0,9)</td>
+</tr>
+<tr>
+  <td>beta_lambda</td>
+  <td>13,5% → 12,1%</td>
+  <td>23,3% → 14,6%</td>
+  <td>−32,4% → −27,8%</td>
+  <td>1,48 → 1,56 (+2,1)</td>
+</tr>
+<tr>
+  <td>beta_ds</td>
+  <td>13,6% → 12,2%</td>
+  <td>22,1% → 13,5%</td>
+  <td>−32,7% → −26,2%</td>
+  <td>1,39 → 1,48 (+2,6)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>O mecanismo existe:</strong> no quintil de correlação mais alta (vs a mediana), 0,923 medida vira 0,868 realizada nos 63 dias seguintes.</li>
+<li><strong>Sem teto, o LS roda ~10% acima do alvo</strong> (13,2% para 12%, como os 10,8–10,9% com alvo de 10%). O teto põe no alvo.</li>
+<li><strong>Desloca a distribuição inteira</strong>, não só os picos: p5 8,0 → 6,9, mediana 12,1 → 11,1, p95 18,7 → 17,4, p99 23,7 → 20,6. O teto age em 60% dos dias e corta os de correlação alta, calmos ou não.</li>
+<li><strong>Drawdown menor nas quatro neutralizações</strong>, mais nas por beta. A hipótese de que o DD maior do beta_lambda vinha da falta do teto se confirma em parte: o teto tira 4,6 e 6,5 p.p., mas com ele beta_lambda e beta_ds ainda ficam ~9–10 p.p. abaixo do vol.</li>
+<li><strong>Custo:</strong> retorno proporcional ao risco a menos (21,4% → 19,6% a.a. sobre o CDI), com Sharpe igual ou maior; perde em 15 de 19 anos.</li>
+<li><strong>Ressalva:</strong> pela vol à frente por quintil, a cota sem teto não fica pior nos dias de correlação alta (12,4–13,3% em todos). O teto chega ao alvo na média com vol abaixo do alvo nesses dias (10,1% no quintil mais alto). O ganho é de nível e drawdown, não uma previsão da vol de cada regime.</li>
+</ul>
 <h2>Em aberto</h2>
 <ul>
 <li><strong>Teto só no portfólio</strong> (fatores sem teto, teto só nas estratégias que juntam fatores): <code>ls</code> 1,58 (t +1,5), mas os fatores passam 15% dos dias com vol21 &gt; 15% (produção 9%). Sem decisão.</li>
@@ -141,8 +256,9 @@
 <ul>
 <li><code>relatorio_pernas.html</code>: relatório <code>mv-ls-pernas</code>, congelado (04/12/2026).</li>
 <li><code>notebook_pernas.ipynb</code>: o notebook, sem saídas.</li>
+<li><code>relatorio_teto.html</code>: relatório <code>mv-ls-teto</code>, congelado (07/12/2026); <code>notebook_teto.ipynb</code>, sem saídas. Gerador: <code>C:\ProjetosDev\Factors_legs_p80\research\build_teto.py</code>.</li>
 <li><code>legs_rho.md</code>: cópia do diário do estudo (critério, rodadas e formato no framework), de <code>C:\ProjetosDev\Factors_legs_rho\research\legs_rho.md</code>.</li>
-<li>Clones: <code>C:\ProjetosDev\Factors_legs_rho</code> (branch <code>legs-rho</code>) e <code>C:\ProjetosDev\Factors_pernas</code> (branch <code>pernas</code>), sem commit.</li>
+<li>Clones: <code>C:\ProjetosDev\Factors_legs_rho</code> (branch <code>legs-rho</code>), <code>C:\ProjetosDev\Factors_pernas</code> (branch <code>pernas</code>) e <code>C:\ProjetosDev\Factors_legs_p80</code> (branch <code>legs-p80</code>, modelos <code>*_cap_none</code>, <code>cap_p80*</code>), sem commit.</li>
 <li>Comparadores no scratchpad das sessões: <code>legs_rho_compare.py</code>, <code>pernas_cmp.py</code>.</li>
 </ul>
 

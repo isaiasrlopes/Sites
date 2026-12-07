@@ -312,14 +312,20 @@
         </td>
       </tr>
       <tr>
-        <td class="tema">L&amp;S Legs ρ Risk<span>início 02/12/26</span><span>fim 04/12/26</span></td>
-        <td><details class="et"><summary>1 etapa · 1 apêndice</summary>
+        <td class="tema">L&amp;S Legs ρ Risk<span>início 02/12/26</span><span>fim 07/12/26</span></td>
+        <td><details class="et"><summary>2 etapas · 1 apêndice</summary>
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/ls-correlacao-2026-12">Teto de Correlação no Factors</a></summary>
               <ul class="perg">
                 <li>A correlação alta entre as cestas faz o scaling alavancar e esconder risco nos LS do Factors?</li>
                 <li>Correlação pela mediana de 5 anos ou só um teto?</li>
                 <li>Fatores e LS a 12%: por que o <code>lo_timing</code> mudou?</li>
+                <li>Por que a mediana, e não o p80?</li>
+              </ul></details></li>
+            <li><details class="pq"><summary><a href="/research/ls-teto-2026-12">Evidência do Teto de Correlação</a></summary>
+              <ul class="perg">
+                <li>Sem teto, o LS roda acima do alvo de vol? O teto desloca a vol toda ou só os picos?</li>
+                <li>O drawdown cai em cada neutralização (vol, mvol, beta_lambda, beta_ds)?</li>
               </ul></details></li>
           </ol>
           <div class="acomp"><ol class="pesq apx">
@@ -346,17 +352,21 @@
             <li><b>O teto passa:</b> vol acima de 15% em 3,7% dos dias; o gross deixa de subir com a correlação (1,75 para 1,67); Sharpe 1,55 para 1,58 (t +0,8); drawdown −11,5% para −10,8%; giro 16,2 para 14,1. No LS futuro (mvol + beta_lambda): Sharpe 1,53 para 1,62 (t +2,3). O custo é retorno em anos de correlação alta (2026: 14,1% para 12,1%).</li>
             <li><b>Pernas a 2×:</b> o <code>ls_timing_base</code> mistura as cotas dos fatores com blocos das pernas (antes fixas em 20% = 2 × 10%). Com o fator a 12% a mistura desequilibrava o <code>lo_timing</code>; a 2× o alvo, o tracking error do <code>ls_timing_base</code> volta a 0,07%.</li>
             <li><b>LO:</b> o teto fica também no LO. Nenhuma versão foi desenhada para ele, e escolher pelo resultado seria overfitting.</li>
+            <li><b>Mediana, e não p80 (07/12):</b> teto no p80 e gatilho no p80 deixam mais dias com vol acima de 15% (17,9% e 16,1%, contra 12,6%) e drawdown maior, com Sharpe igual. A mediana fica.</li>
+            <li><b>Evidência (07/12):</b> sem teto o <code>ls</code> roda a 13,2% para o alvo de 12%; com teto, 11,9%. A distribuição de vol inteira desce (mediana 12,1 → 11,1, p99 23,7 → 20,6). O drawdown cai nas quatro neutralizações, mais nas por beta (beta_lambda −32,4% → −27,8%, beta_ds −32,7% → −26,2%, t de Sharpe 2,1 e 2,6).</li>
             <li><b>Descartado:</b> pernas em camadas no Factors (o beta abre).</li>
             <li><b>Em aberto:</b> teto só nas estratégias que juntam fatores (LS t +1,5, mas fatores com vol acima de 15% em 15% dos dias); janela de scaling do LS de 126 × 260 dias.</li>
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>5 marcos · 02/12 a 04/12 · em aberto</summary>
+          <details class="tlx"><summary>7 marcos · 02/12 a 07/12 · em aberto</summary>
           <ul class="plano">
             <li class="done"><b>02/12/26</b> início, a partir do size; mediana pura reprovada, teto aprovado</li>
             <li class="done"><b>02/12/26</b> teto, fatores e LS a 12% e pernas a 2× em produção</li>
             <li class="done"><b>03/12/26</b> leitura depois da rodada: LS, net long e LO</li>
             <li class="done"><b>04/12/26</b> pernas em camadas descartadas</li>
+            <li class="done"><b>07/12/26</b> mediana × p80: a mediana fica</li>
+            <li class="done"><b>07/12/26</b> evidência do teto: vol no alvo e drawdown menor nas quatro neutralizações</li>
             <li><b>sem data</b> teto só no portfólio; janela de 126 × 260 dias</li>
           </ul>
           </details>
