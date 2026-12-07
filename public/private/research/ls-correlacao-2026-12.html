@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Correlação entre Pernas no LS do Factors (12/2026)</title>
+<style>
+  :root { --ink: #3d3d3b; --muted: #6b6b68; --line: #e4e4e0; --accent: #aa002d; --bg: #f5f5f3; --card: #ffffff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.6;
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+  main { max-width: 860px; margin: 40px auto; padding: 32px 40px; background: var(--card); border-radius: 12px;
+         box-shadow: 0 0 20px rgba(0, 0, 0, 0.06); }
+  h1 { margin: 0 0 16px; font-size: 28px; line-height: 1.2; }
+  h2 { margin: 32px 0 8px; font-size: 20px; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
+  h3 { margin: 22px 0 6px; font-size: 16px; }
+  a { color: var(--accent); font-weight: 600; text-decoration: none; } a:hover { text-decoration: underline; }
+  li { margin: 4px 0; }
+  code { font-family: Consolas, ui-monospace, monospace; font-size: 13px; background: #f1f1ee; padding: 1px 4px;
+          border-radius: 3px; overflow-wrap: anywhere; }
+  .scroll { overflow-x: auto; margin: 12px 0; }
+  table { border-collapse: collapse; font-size: 14px; width: 100%; }
+  th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--line); padding: 6px 10px; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 10px; }
+  td:not(:first-child), th:not(:first-child) { text-align: right; white-space: nowrap; }
+  @media (max-width: 760px) { main { margin: 0; padding: 20px 16px; border-radius: 0; } table { font-size: 13px; } }
+</style></head>
+<body><main><h1>Correlação entre Pernas no LS do Factors (12/2026)</h1>
+<p>Nasceu do <a href="/research/size-ls-2026-12">Padrão do LS de Size</a>. Lá, o drawdown do size vinha do nível do LS: com as pernas muito correlacionadas, a vol medida do spread cai e o gross sobe. A pergunta dele em 02/12/2026 foi se o Factors tem o mesmo risco latente.</p>
+<h2>Pergunta</h2>
+<p>Todo long-short do Factors (cada fator, pelo <code>factors_params</code>, e os LS, pelo <code>ls_params</code>) é escalado pela vol ex-ante da carteira do dia em 126 dias. A correlação entre a cesta comprada e a vendida entra embutida nessa vol. Quando as cestas andam juntas, a vol medida cai e o gross sobe; se a correlação descola de repente, o gross alto já está montado. Esse mecanismo esconde risco, e dá para controlá-lo sem olhar o futuro?</p>
+<h2>Medição (02/12/2026, pesos de produção)</h2>
+<ul>
+<li>Correlação de 126 dias entre as cestas no p95–p99 em todos os fatores. No <code>ls</code>, 0,97 (mediana histórica 0,85).</li>
+<li>O gross do <code>ls</code> sobe com a correlação: 1,77 no quartil mais baixo, 2,12 no mais alto.</li>
+<li>De nov/25 a fev/26, o gross ficou perto de 3, com vol de 21 dias da cota em 15–17%. O pior período de 63 dias de 2026 (−9,2%) começou em 05/02/2026, com gross de 3,03.</li>
+</ul>
+<h2>Critério (fixado antes de rodar)</h2>
+<p>Contra a produção (mesmo input), desde 2008, no <code>ls</code>, no <code>ls_base</code> e em cada fator:</p>
+<ol>
+<li><strong>Controle de risco:</strong> vol de 21 e 63 dias contra o alvo (média, desvio, % dos dias acima de 15%).</li>
+<li><strong>Gross × correlação:</strong> gross médio por quartil da correlação entre as cestas.</li>
+<li><strong>Retorno:</strong> Sharpe com o t de Jobson-Korkie/Memmel. Pior com |t| ≥ 2 reprova.</li>
+<li><strong>Drawdown,</strong> com nov/25–fev/26 à parte (só olhar: é um episódio).</li>
+<li><strong>Giro.</strong></li>
+<li><strong>Fundo:</strong> o Essencial no <code>portfolio_estudo</code>, se os itens 1–5 passarem.</li>
+</ol>
+<p>Escopo: só o modelo <code>vol</code>, o único com peso no fundo. Rodadas num clone (<code>C:\ProjetosDev\Factors_legs_rho</code>, branch <code>legs-rho</code>), com modelos de peso 0.</p>
+<h2>Rodadas</h2>
+<ol>
+<li><p><strong>Correlação pela mediana de 5 anos, simétrica (<code>legs_rho</code>).</strong> ρ = mediana rolante de 5 anos dos ρ passados, no lugar do ρ da janela. <strong>Reprovada no item 1.</strong></p>
+<ul>
+<li>vol21 &gt; 15% em 9,9% dos dias (produção 7,0%); CV da vol63 0,27 (0,18); DD −13,4% (−11,5%).</li>
+<li>O excesso vem de 2012–13 e 2021–22: a correlação estava abaixo da mediana e o nível subiu 1,2–1,4×.</li>
+<li>Leitura: a correlação medida é informativa no Factors. A versão simétrica alavanca demais quando as cestas andam descoladas.</li>
+</ul>
+</li>
+<li><p><strong>Só corte (<code>legs_rho_cut</code>).</strong> ρ = min(ρ da janela, mediana de 5 anos), ou seja, a maior das duas vols. O nível nunca passa o da produção; só corta quando as cestas andam mais juntas que o normal. Ressalva: a ideia veio depois do resultado anterior, com o mesmo critério. <strong>Passa nos itens 1–5.</strong> No <code>ls</code>:</p>
+<p>| | produção | só corte |
+|---|---|---|
+| vol21 &gt; 15% (% dos dias) | 7,0 | 3,7 |
+| gross, quartil baixo → alto da correlação | 1,77 → 2,12 | 1,75 → 1,67 |
+| Sharpe (t) | 1,55 | 1,58 (+0,8) |
+| DD máx | −11,5% | −10,8% |
+| giro | 16,2 | 14,1 |
+| retorno a.a. desde 2008 | 29,6% | 28,0% |
+| 2026 / 2025 | 14,1% / 38,3% | 12,1% / 33,8% |</p>
+<p>Nenhum fator pior (t entre −0,14 e +1,9). Episódios: Covid −6,2% (−9,7%), fev–mai/26 −6,6% (−10,7%).</p>
+</li>
+<li><p><strong>LS futuro (50% mvol + 50% beta_lambda), fusão de verdade no passo 10.</strong> Também passa:</p>
+<ul>
+<li>Sharpe desde 2008: 1,53 → 1,62 (t +2,3); em 5 anos, 1,35 → 1,38 (t +0,5);</li>
+<li>DD −14,9% → −11,7%; vol21 &gt; 15%: 6,6% → 4,0%;</li>
+<li>YTD 21,8% → 18,6%;</li>
+<li>nenhum fator pior.</li>
+</ul>
+</li>
+<li><p><strong>Fundo (item 6).</strong> Essencial com camada 4, com o teto e o LS a 12% (<code>eleito_ls_teto12_b</code>) × sem o teto: Sharpe 1,88 × 1,87, YTD 8,37% × 10,85%. É igual à versão a 10% (tracking error de 0,25% a.a.).</p>
+</li>
+</ol>
+<h2>Formato no framework</h2>
+<p>Não é um método de scaling novo. O scaling segue <code>vol</code>, e a correlação entre as pernas que entra na conta ganha um teto:</p>
+<ul>
+<li>chaves: <code>'risk scaling legs cap method'</code> (<code>LegsCap.none</code> | <code>LegsCap.median</code>) e <code>'risk scaling legs cap history'</code> (<code>247 * 5</code>);</li>
+<li>conferências: sem o teto, igual à rodada anterior (904 arquivos, diferença 0,0); com o teto, igual ao só corte (0,0);</li>
+<li>o freio perdeu da config <code>history min</code> / <code>percentile</code> / <code>band</code> (ficaram como defaults).</li>
+</ul>
+<h2>Fatores e LS a 12%, e o efeito no <code>lo_timing</code></h2>
+<p>Com o teto, o LS a 10% fica abaixo do risco que o fundo supõe. A decisão foi subir fatores e LS para 12% (neutralidade e scaling).</p>
+<p>Isso mudou o <code>lo_timing</code>, e a causa não era óbvia. O <code>ls_timing_base</code> mistura 50% das cotas dos fatores (<code>ls_equal_normal_base</code>) com 25% + 25% de blocos feitos das pernas <code>_lo_av</code> / <code>_so_av</code>. As pernas estavam fixas em 20% (≈ 2 × 10%, de modo que long menos short ≈ a vol do fator). Com o fator a 12% e as pernas a 20%, a mistura se desequilibra. O <code>lo_timing</code> é a perna comprada dessa mistura.</p>
+<p>Solução dele: <strong>pernas a 2× o alvo do fator</strong> (<code>portfolio_class.py</code>). Teste <code>legs_rho_cut_v12_all_2x</code>:</p>
+<ul>
+<li><code>ls_timing_base</code>: tracking error de 0,07% contra a produção anterior (0,58% com as pernas a 20%);</li>
+<li><code>lo_timing</code>: tracking error de 0,45% (1,00%), YTD 11,46% × 11,27%. O resto vem dos sinais de timing sobre pernas maiores.</li>
+</ul>
+<h2>Decisão (02/12/2026, noite) — em produção</h2>
+<ul>
+<li><code>LegsCap.median</code> (5 anos) nos fatores e no LS.</li>
+<li>Fatores e LS a 12% (neutralidade e scaling). O <code>portfolio.ipynb</code> supõe 12% no LS, com orçamento da alfa de 0,75 / 0,12.</li>
+<li>Pernas <code>_lo_av</code> / <code>_so_av</code> a 2× o alvo do fator.</li>
+<li>Modelo <code>antes</code> (peso 0) fixado sem teto e a 10%, para acompanhar o antes × depois.</li>
+<li>Commit 133844f (dele), imagem do Factors rebuildada, rodada de produção e JupyterPub em 02/12 à noite.<ul>
+<li><code>ls</code>: vol 12,1%.</li>
+<li>Essencial YTD no brief: 7,8% (antes, ~10,8%).</li>
+</ul>
+</li>
+</ul>
+<p>Leitura depois da rodada (03/12):</p>
+<ul>
+<li><strong>LS novo × antigo:</strong><ul>
+<li>controle de risco melhor: vol21 &gt; 15% de 7,0% → 3,7% dos dias; vol realizada 11,1% → 10,1%;</li>
+<li>DD −11,5% → −10,8%; giro 16,2 → 14,1;</li>
+<li>Sharpe 1,54 → 1,57, não significativo.</li>
+</ul>
+</li>
+<li><strong>Net long no relatório de neutralização:</strong> maior só pelo nível de 12%. Por unidade de risco, caiu 6–7%.</li>
+<li><strong>LO:</strong><ul>
+<li>Sharpe desde 2008 igual; em 5 anos, −0,05 a −0,13 (não significativo).</li>
+<li>O teto fica também no LO: nenhuma das versões foi desenhada para o LO, e escolher pelo resultado seria overfitting.</li>
+</ul>
+</li>
+</ul>
+<h2>Descartado (04/12/2026): pernas em camadas no Factors</h2>
+<p>Pernas do LS como no size antigo, no clone <code>C:\ProjetosDev\Factors_pernas</code>. Cada perna com freio e camada 2 na cota, soma sem neutralizar, fator e LS a 12% pela carteira. Versões de 6 meses e de 1 ano, mais um &quot;cego&quot; × 1,6 só como referência.</p>
+<ul>
+<li><code>ls</code> desde 2008: produção 1,56; <code>pernas_6m</code> 1,59 (t +0,4, DD −12,8% × −16,1%); <code>pernas_1a</code> 1,59 (t +0,4).</li>
+<li><code>ls_timing</code> 1,51 → 1,61 / 1,60 (t +1,4 / +1,3).</li>
+</ul>
+<p>Descartado por ele: <strong>o beta abre</strong>. O cego saiu do estudo.</p>
+<p>Curiosidade, sem decisão: o scaling a 12% no fim da cadeia do timing desfaz o sinal de tamanho de exposição.</p>
+<h2>Em aberto</h2>
+<ul>
+<li><strong>Teto só no portfólio</strong> (fatores sem teto, teto só nas estratégias que juntam fatores): <code>ls</code> 1,58 (t +1,5), mas os fatores passam 15% dos dias com vol21 &gt; 15% (produção 9%). Sem decisão.</li>
+<li><strong>Janela de scaling do LS de 126 × 260 dias:</strong> modelos <code>*_w260_*</code> no clone, em espera.</li>
+</ul>
+<p>O quality com 5 blocos (04/12, mesmo clone) é outra pergunta e não entra aqui.</p>
+<h2>Ressalvas</h2>
+<ul>
+<li>O só corte foi desenhado depois de ver a simétrica reprovar. O critério não mudou, mas é o tipo de escolha que pede revisão fora da amostra.</li>
+<li>O custo de retorno em anos de correlação alta (2025–26) é real: o teto corta justamente quando o LS vinha ganhando.</li>
+<li>Local × Docker diferem até 7e-5 na cota, por causa do otimizador do <code>size_enhanced</code>. É ambiente, não o código.</li>
+</ul>
+<h2>Arquivos</h2>
+<ul>
+<li><code>relatorio_pernas.html</code>: relatório <code>mv-ls-pernas</code>, congelado (04/12/2026).</li>
+<li><code>notebook_pernas.ipynb</code>: o notebook, sem saídas.</li>
+<li><code>legs_rho.md</code>: cópia do diário do estudo (critério, rodadas e formato no framework), de <code>C:\ProjetosDev\Factors_legs_rho\research\legs_rho.md</code>.</li>
+<li>Clones: <code>C:\ProjetosDev\Factors_legs_rho</code> (branch <code>legs-rho</code>) e <code>C:\ProjetosDev\Factors_pernas</code> (branch <code>pernas</code>), sem commit.</li>
+<li>Comparadores no scratchpad das sessões: <code>legs_rho_compare.py</code>, <code>pernas_cmp.py</code>.</li>
+</ul>
+
+</main></body></html>

@@ -256,6 +256,104 @@
           </summary></details>
         </td>
       </tr>
+      <tr>
+        <td class="tema">Padrão do LS de Size<span>início 01/12/26</span><span>fim 04/12/26</span></td>
+        <td>
+          <ol class="pesq">
+            <li><details class="pq"><summary><a href="/research/size-ls-2026-12">Padrão do Size</a></summary>
+              <ul class="perg">
+                <li>O LS de size do portfolio pode seguir um padrão sem overfitting, parecido com o do Factors, no lugar do × 1,6 improvisado?</li>
+                <li>Qual neutralização (vol42, mvol, mqvol, beta) e qual calendário (diário, semanal, mensal com gatilho)?</li>
+                <li>De onde vem o drawdown do timing do size, e como controlar sem olhar o futuro?</li>
+              </ul></details></li>
+          </ol>
+          <div class="acomp"><ol class="pesq apx">
+            <li><details class="pq"><summary><a href="/research/size-pernas-2026-12">Apêndice: Size no Molde Pernas</a></summary>
+              <ul class="perg">
+                <li>Cada perna com freio e camada 2 na própria cota, sem neutralizar, ganha da produção?</li>
+              </ul></details></li>
+          </ol></div>
+        </td>
+        <td>
+          <details class="raz dec-first" open><summary class="dec-h">Decisão</summary>
+          <p class="dec-lead">Size em produção desde 02/12/2026:</p>
+          <ul class="dec">
+            <li>neutralização <b>mvol [42, 247]</b>, com a menor razão L/S e a mesma janela nas duas pernas</li>
+            <li><b>LS a 12%</b> pela vol de 1 ano do próprio LS</li>
+            <li><b>teto na correlação</b> entre as pernas pela mediana de 5 anos (só corte), sem freio, diário</li>
+          </ul></details>
+          <details class="raz"><summary class="dec-h">Razões</summary>
+          <ul class="dec">
+            <li><b>Padrão no lugar do improviso:</b> o × 1,6 da camada 2 por perna dependia de saber o futuro, e o LS não tinha nível próprio. O Sharpe do Essencial fica igual (1,865 para 1,871, t +0,96); o ganho é o desenho.</li>
+            <li><b>O drawdown vem do nível do LS:</b> com small e Ibovespa muito correlacionados, a vol medida do spread cai e o gross vai a 2,6–3,7 (contra ~2,1). A correlação fixa em 0,8 resolvia, mas foi vetada (número escolhido depois do resultado); o teto usa só o passado e nunca aumenta o nível.</li>
+            <li><b>mvol:</b> menor custo no Essencial que a vol42. A mqvol reprova no size com timing (t de −2,0 a −2,3).</li>
+            <li><b>Diário:</b> supera o semanal nas 6 combinações (t do timing +1,0 a +1,4), com o mesmo giro.</li>
+            <li><b>Descartados:</b> limites de razão L/S 1–2 (arbitrários; a produção não tem), neutralização por beta (o Essencial perde, t até −2,2), freio por cima do LS (compra 2026 e custa histórico) e o molde pernas (sem ganho, giro 3×).</li>
+            <li><b>Dado do small:</b> SMAL11 ilíquido antes de 2017, emendado com o índice SMLL − CDI. Com o dado limpo, o teto só faz diferença em 2025–26.</li>
+            <li><b>Desdobramento:</b> o mesmo mecanismo existe no LS do Factors, o que gerou a pesquisa seguinte.</li>
+          </ul></details>
+        </td>
+        <td>
+          <details class="tl"><summary>
+          <ul class="plano">
+            <li class="done"><b>01/12/26</b> início: diagnóstico; neutralização e calendário</li>
+            <li class="done"><b>02/12/26</b> limites L/S e neutralização por beta descartados; nível do LS e correlação; emenda do small</li>
+            <li class="done"><b>02/12/26</b> decisão e produção (LibMain <code>min_ratio</code> e <code>scaling_corr_cap</code>; célula 13 do portfolio)</li>
+            <li class="done"><b>04/12/26</b> molde pernas descartado</li>
+          </ul>
+          </summary></details>
+        </td>
+      </tr>
+      <tr>
+        <td class="tema">Correlação entre Pernas no LS do Factors<span>início 02/12/26</span><span>fim 04/12/26</span></td>
+        <td>
+          <ol class="pesq">
+            <li><details class="pq"><summary><a href="/research/ls-correlacao-2026-12">Teto de Correlação no Factors</a></summary>
+              <ul class="perg">
+                <li>A correlação alta entre as cestas faz o scaling alavancar e esconder risco nos LS do Factors?</li>
+                <li>Correlação pela mediana de 5 anos ou só um teto?</li>
+                <li>Fatores e LS a 12%: por que o <code>lo_timing</code> mudou?</li>
+              </ul></details></li>
+          </ol>
+          <div class="acomp"><ol class="pesq apx">
+            <li><details class="pq"><summary><a href="/research/ls-pernas-2026-12">Apêndice: Pernas em Camadas no Factors</a></summary>
+              <ul class="perg">
+                <li>As pernas como no size antigo (freio e camada 2 na cota, sem neutralizar) ganham da produção?</li>
+                <li>Teto só nas estratégias que juntam fatores?</li>
+              </ul></details></li>
+          </ol></div>
+        </td>
+        <td>
+          <details class="raz dec-first" open><summary class="dec-h">Decisão</summary>
+          <p class="dec-lead">Em produção desde 02/12/2026:</p>
+          <ul class="dec">
+            <li><b>teto na correlação</b> entre as pernas (<code>LegsCap.median</code>, 5 anos) nos fatores e no LS</li>
+            <li>fatores e LS a <b>12%</b> (neutralidade e scaling)</li>
+            <li>pernas <code>_lo_av</code>/<code>_so_av</code> a <b>2× o alvo do fator</b></li>
+          </ul></details>
+          <details class="raz"><summary class="dec-h">Razões</summary>
+          <ul class="dec">
+            <li><b>O risco existia:</b> correlação de 0,97 entre as cestas do <code>ls</code> (p99); o gross sobe com ela (1,77 para 2,12 do quartil baixo ao alto) e ficou perto de 3 em nov/25–fev/26.</li>
+            <li><b>Mediana pura reprova:</b> é simétrica e alavanca 1,2–1,4× quando as cestas andam descoladas (2012–13, 2021–22): vol de 21 dias acima de 15% em 9,9% dos dias, contra 7,0%.</li>
+            <li><b>O teto passa:</b> vol acima de 15% em 3,7% dos dias; o gross deixa de subir com a correlação (1,75 para 1,67); Sharpe 1,55 para 1,58 (t +0,8); drawdown −11,5% para −10,8%; giro 16,2 para 14,1. No LS futuro (mvol + beta_lambda): Sharpe 1,53 para 1,62 (t +2,3). O custo é retorno em anos de correlação alta (2026: 14,1% para 12,1%).</li>
+            <li><b>Pernas a 2×:</b> o <code>ls_timing_base</code> mistura as cotas dos fatores com blocos das pernas (antes fixas em 20% = 2 × 10%). Com o fator a 12% a mistura desequilibrava o <code>lo_timing</code>; a 2× o alvo, o tracking error do <code>ls_timing_base</code> volta a 0,07%.</li>
+            <li><b>LO:</b> o teto fica também no LO. Nenhuma versão foi desenhada para ele, e escolher pelo resultado seria overfitting.</li>
+            <li><b>Descartado:</b> pernas em camadas no Factors (o beta abre).</li>
+            <li><b>Em aberto:</b> teto só nas estratégias que juntam fatores (LS t +1,5, mas fatores com vol acima de 15% em 15% dos dias); janela de scaling do LS de 126 × 260 dias.</li>
+          </ul></details>
+        </td>
+        <td>
+          <details class="tl"><summary>
+          <ul class="plano">
+            <li class="done"><b>02/12/26</b> início, a partir do size; mediana pura reprovada, teto aprovado</li>
+            <li class="done"><b>02/12/26</b> teto, fatores e LS a 12% e pernas a 2× em produção</li>
+            <li class="done"><b>03/12/26</b> leitura depois da rodada: LS, net long e LO</li>
+            <li class="done"><b>04/12/26</b> pernas em camadas descartadas</li>
+            <li><b>sem data</b> teto só no portfólio; janela de 126 × 260 dias</li>
+          </ul>
+          </summary></details>
+        </td>
+      </tr>
     </tbody>
   </table>
   <p class="legenda">Timeline:<i style="background:#2f7d4a"></i>feito<i style="background:#aa002d"></i>próximo<i style="background:#8a8a86"></i>a fazer</p>
