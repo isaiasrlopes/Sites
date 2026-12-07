@@ -225,10 +225,10 @@
           <ul class="dec">
             <li><b>Camada 1, Homocedastização (modelo B):</b> em cada ativo*, se σ<sub>21d</sub> &gt; p80(σ<sub>21d</sub> do histórico), k<sub>1</sub> = mediana(σ<sub>21d</sub> do histórico) ÷ σ<sub>21d</sub>; senão, k<sub>1</sub> = 1. Histórico de 1 ano crescendo até 5; banda de 10%; k<sub>1</sub> ≤ 1.</li>
             <li><b>Camada 2, Volatility Scaling:</b> a série que sai da camada 1, já homocedástica, é ajustada para 12% de vol, medida em 1 ano, todo dia. Assim todos os ativos entram nas misturas na mesma régua.</li>
-            <li><b>Camada 3, Portfolio Allocation:</b> vol presumida: σ de cada entrada = alvo dela (12%; LS 11%); só a ρ de 1 ano é estimada. Proporções = orçamentos de risco.</li>
+            <li><b>Camada 3, Portfolio Allocation:</b> vol presumida: σ de cada entrada = alvo dela (12%, inclusive o LS; o size pela vol medida); só a ρ de 1 ano é estimada. Proporções = orçamentos de risco.</li>
             <li><b>Camada 4, Portfolio Volatility Fine-Tuning:</b> k<sub>4</sub> = 12% ÷ σ<sub>1a</sub>(cota do Essencial), mensal, sem banda e sem teto.</li>
           </ul>
-          <p class="dec-lead">* Todos os ativos, inclusive o LO (freio dentro do Factors), menos os long-shorts (LS do Factors), que entram direto na camada 3.</p></details>
+          <p class="dec-lead">* Todos os ativos, inclusive o LO (freio dentro do Factors), menos os long-shorts (o LS do Factors e o size), escalados a 12% como estratégia, sem freio, e que entram direto na camada 3.</p></details>
           <details class="raz"><summary class="dec-h">Razões</summary>
           <ul class="dec">
             <li><b>Duas camadas:</b> o problema é a heterocedasticidade. Um alvo fixo direto na série corta tarde e realavanca rápido. Primeiro, o freio, que compara o ativo com a própria vol, deixa a série homocedástica; só então o alvo a coloca na régua comum.</li>
