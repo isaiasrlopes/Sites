@@ -445,7 +445,7 @@
       </tr>
       <tr data-st="concluida">
         <td class="tema">L&amp;S Scaling</td>
-        <td><details class="et"><summary>3 etapas</summary>
+        <td><details class="et"><summary>4 etapas</summary>
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/ls-scaling-previsao-2026-12">Previsão da Vol no Scaling do LS</a></summary>
               <ul class="perg">
@@ -464,6 +464,10 @@
                 <li>Com o EWM de 6 meses no LS, na camada 2 e no size, o Essencial controla melhor a vol?</li>
                 <li>E o drawdown nas crises, o giro e o custo?</li>
               </ul></details></li>
+            <li><details class="pq"><summary><a href="/research/ls-scaling-janela-2026-12">Janela do Scaling: Métricas por Lookback</a></summary>
+              <ul class="perg">
+                <li>Como a vol realizada, a aderência ao alvo, a cauda da vol, o Sharpe, o drawdown, o giro e a alavancagem andam com a janela, de 1 a 12 meses, na simples e no EWM?</li>
+              </ul></details></li>
           </ol></details>
         </td>
         <td>
@@ -479,15 +483,17 @@
             <li><b>Previsão:</b> o EWM de 6 meses prevê melhor a vol do mês seguinte ao picking (QLIKE 0,179 contra 0,198, t −3,4), mas a simples de 6 meses já controla bem; 6 contra 12 meses não difere.</li>
             <li><b>Sharpe do LS:</b> nenhuma versão ganha da produção. O EWM de 6 meses tem menos dias com vol acima de 15%, mas drawdown mais insistente (a diferença de Sharpe é toda de 2008–2009; os 5 piores drawdowns 0,2 a 0,7 p.p. piores).</li>
             <li><b>No fundo:</b> todo mundo em EWM de 6 meses melhora pouco a cauda da vol do Essencial (1,74 para 1,71) e piora o drawdown (−9,6% para −10,2%; Covid −9,0% para −10,0%). Custo de produção +1,2 bp por ano.</li>
+            <li><b>Por janela:</b> a vol média fica nos 12% em qualquer janela; abaixo de 6 meses a aderência melhora, mas o drawdown aprofunda 5 a 10 p.p., o giro vai de ~14 para ~20 por ano e a alavancagem máxima de ~320% para 420–480% do PL. Acima de 6 meses a aderência piora sem ganho.</li>
             <li><b>Rebalanceamento semanal:</b> mais slippage no LS; não testado.</li>
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>3 marcos</summary>
+          <details class="tlx"><summary>4 marcos</summary>
           <ul class="plano">
             <li class="done"><b>08/12/2026</b> Sharpe por janela e estimador: nenhuma versão ganha da produção</li>
             <li class="done"><b>09/12/2026</b> previsão refeita pelo picking: o EWM de 6 meses prevê melhor; o viés vem da correlação</li>
             <li class="done"><b>09/12/2026</b> portfólio atual × EWM 6M e decisão: fica como está</li>
+            <li class="done"><b>09/12/2026</b> métricas por janela (1 a 12 meses): 6 meses é onde a curva vira</li>
           </ul>
           </details>
         </td>
