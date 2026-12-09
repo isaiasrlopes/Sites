@@ -450,9 +450,9 @@
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/ls-scaling-previsao-2026-12">Previsão da Vol no Scaling do LS</a></summary>
               <ul class="perg">
-                <li>Sem o teto, o LS mirando 12% realiza 13,2%: a vol ex-ante de 6 meses subestima a vol à frente?</li>
+                <li>Sem o teto, o LS mirando 12% realiza 13,2%: a vol ex-ante de 6 meses acerta a vol do mês seguinte ao picking?</li>
                 <li>O teto de correlação vicia o diagnóstico?</li>
-                <li>Outra janela (2 a 12 meses), o EWM ou o GARCH prevê melhor?</li>
+                <li>Outra janela (2 a 12 meses), o EWM ou o GARCH prevê melhor? 6 ou 12 meses?</li>
                 <li>O erro vem da vol das pernas, da correlação, da montagem ou do giro?</li>
               </ul></details></li>
             <li><details class="pq"><summary><a href="/research/ls-scaling-sharpe-2026-12">Janela e Estimador no Sharpe do LS</a></summary>
@@ -466,9 +466,8 @@
           <details class="dc"><summary>em andamento · resultados até aqui</summary>
           <details class="raz dec-first"><summary class="dec-h">Resultados até aqui</summary>
           <ul class="dec">
-            <li><b>O teto não vicia:</b> viés (realizado ÷ previsto) da vol de 6 meses de 1,055 com teto e 1,061 sem.</li>
-            <li><b>Janela e estimador não resolvem:</b> simples de 2 a 12 meses entre 1,055 e 1,076; EWM e GARCH tiram de 0,5 a 1,5 p.p.</li>
-            <li><b>A correlação explica uns 3/4:</b> as pernas são previstas certas; a correlação prevista é 0,866 e a realizada 0,846. O erro aparece nas correlações altas (0,93 prevista → 0,89 realizada), que o teto já corrige.</li>
+            <li><b>Previsão do mês seguinte ao picking:</b> o EWM de 6 meses prevê melhor, com significância (QLIKE 0,179 contra 0,198, t −3,4; com os rebalanceamentos, t −2,6). 6 contra 12 meses não difere: o ganho é da forma de pesar, não da janela.</li>
+            <li><b>Viés:</b> todos os estimadores subestimam ~3–7% por data, com ou sem teto. Vem da correlação do mês abaixo da de 6 meses, mais quando ela está alta (que o teto corrige), e ~2 p.p. da montagem.</li>
             <li><b>Sharpe:</b> nenhuma versão ganha da produção (<code>ls</code> 1,56 no vol, 1,50 no mvol, 1,55 no beta_lambda). O GARCH perde com significância nas três (1,46, 1,40 e 1,41; t −2,1, −2,2 e −3,1), e a simples de 12 meses no beta_lambda (1,47, t −2,1).</li>
             <li><b>Vol e drawdown:</b> a janela de 12 meses deixa mais dias com vol de 21 dias acima de 15% (16–19%, contra 13–15%); o EWM de 6 meses deixa menos (12–13%), mas com drawdown maior.</li>
             <li><b>Em aberto:</b> frequência de rebalanceamento.</li>
@@ -477,8 +476,8 @@
         <td>
           <details class="tlx"><summary>2 marcos · em aberto</summary>
           <ul class="plano">
-            <li class="done"><b>08/12/2026</b> previsão da vol: o viés vem da correlação alta, não da janela</li>
-            <li class="done"><b>08/12/2026</b> Sharpe por janela e estimador: a vol simples de 6 meses fica</li>
+            <li class="done"><b>08/12/2026</b> Sharpe por janela e estimador: nenhuma versão ganha da produção</li>
+            <li class="done"><b>09/12/2026</b> previsão refeita pelo picking: o EWM de 6 meses prevê melhor; o viés vem da correlação</li>
             <li><b>sem data</b> frequência de rebalanceamento</li>
           </ul>
           </details>
