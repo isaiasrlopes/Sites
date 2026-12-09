@@ -71,7 +71,6 @@
   details.et summary::after { content: "▸"; display: inline-block; margin-left: 6px; transition: transform .15s; }
   details.et[open] summary { margin-bottom: 8px; }
   details.et[open] summary::after { transform: rotate(90deg); }
-  p.dec-lead.dec-top { margin: 0 0 2px; }
   .filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; padding: 14px 0 16px; border-top: 1px solid var(--line); }
   .f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
   .f input, .f select { font: inherit; font-size: 14px; color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
@@ -153,8 +152,11 @@
           </ol></div></details>
         </td>
         <td>
-          <details class="dc"><summary>decidida 13/11 · razões</summary>
-          <p class="dec-lead dec-top">Neutralização de vol (2m) para <b>mvol (2m|12m) + beta_lambda</b>.</p>
+          <details class="dc"><summary>decidida 13/11 · decisão · razões</summary>
+          <details class="raz dec-first"><summary class="dec-h">Decisão</summary>
+          <ul class="dec">
+            <li>neutralização de vol (2m) para <b>mvol (2m|12m) + beta_lambda</b></li>
+          </ul></details>
           <details class="raz"><summary class="dec-h">Razões</summary>
           <ul class="dec">
             <li><b>β do LS ao LO:</b> de 0,18 para 0,04, e a correlação, de 0,25 para 0,06. Contra o LO 100: de 0,13 para 0,03.</li>
@@ -256,8 +258,7 @@
         </td>
         <td>
           <details class="dc"><summary>em produção desde 30/11 · decisão · razões</summary>
-          <p class="dec-lead dec-top">Estudo fechado e implementado em 30/11/2026. O esquema completo está no <a href="/research/framework-mv-2026-11">Framework Camadas 1-4</a>.</p>
-          <details class="raz"><summary class="dec-h">Decisão</summary>
+          <details class="raz dec-first"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li><b>Camada 1, Homocedastização (modelo B):</b> em cada ativo*, se σ<sub>21d</sub> &gt; p80(σ<sub>21d</sub> do histórico), k<sub>1</sub> = mediana(σ<sub>21d</sub> do histórico) ÷ σ<sub>21d</sub>; senão, k<sub>1</sub> = 1. Histórico de 1 ano crescendo até 5; banda de 10%; k<sub>1</sub> ≤ 1.</li>
             <li><b>Camada 2, Volatility Scaling:</b> a série que sai da camada 1, já homocedástica, é ajustada para 12% de vol, medida em 1 ano, todo dia. Assim todos os ativos entram nas misturas na mesma régua.</li>
@@ -317,8 +318,7 @@
         </td>
         <td>
           <details class="dc"><summary>em produção desde 02/12 · decisão · razões</summary>
-          <p class="dec-lead dec-top">Em produção desde 02/12/2026: mvol, LS a 12% pela vol de 1 ano com teto de correlação, diário.</p>
-          <details class="raz"><summary class="dec-h">Decisão</summary>
+          <details class="raz dec-first"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li>neutralização <b>mvol [42, 247]</b>, com a menor razão L/S e a mesma janela nas duas pernas</li>
             <li><b>LS a 12%</b> pela vol de 1 ano do próprio LS</li>
@@ -373,8 +373,7 @@
         </td>
         <td>
           <details class="dc"><summary>em produção desde 02/12 · decisão · razões</summary>
-          <p class="dec-lead dec-top">Em produção desde 02/12/2026: teto de correlação, fatores e LS a 12% e pernas a 2× o alvo do fator.</p>
-          <details class="raz"><summary class="dec-h">Decisão</summary>
+          <details class="raz dec-first"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li><b>teto na correlação</b> entre as pernas (<code>LegsCap.median</code>, 5 anos) nos fatores e no LS</li>
             <li>fatores e LS a <b>12%</b> (neutralidade e scaling)</li>
@@ -421,8 +420,7 @@
         </td>
         <td>
           <details class="dc"><summary>em produção desde 08/12 · decisão · razões</summary>
-          <p class="dec-lead dec-top">Em produção desde 08/12/2026: fusão mvol + beta_lambda no cripto; no <code>all_weather</code>, 2× o <code>ls_timing_only</code>.</p>
-          <details class="raz"><summary class="dec-h">Decisão</summary>
+          <details class="raz dec-first"><summary class="dec-h">Decisão</summary>
           <ul class="dec">
             <li><b>fusão 50% mvol + 50% beta_lambda</b> (<code>Beta_6m</code> contra o BTC), com o vol a peso 0, acompanhado</li>
             <li>fatores e LS a <b>12%</b>, teto de correlação, <b>freio</b> no LO e no SO, reversal fora, custos só de corretagem</li>
@@ -466,8 +464,7 @@
         </td>
         <td>
           <details class="dc"><summary>em andamento · resultados até aqui</summary>
-          <p class="dec-lead dec-top">Em andamento. Nada mudou na produção: o LS segue escalado pela vol simples de 6 meses.</p>
-          <details class="raz"><summary class="dec-h">Resultados até aqui</summary>
+          <details class="raz dec-first"><summary class="dec-h">Resultados até aqui</summary>
           <ul class="dec">
             <li><b>O teto não vicia:</b> viés (realizado ÷ previsto) da vol de 6 meses de 1,055 com teto e 1,061 sem.</li>
             <li><b>Janela e estimador não resolvem:</b> simples de 2 a 12 meses entre 1,055 e 1,076; EWM e GARCH tiram de 0,5 a 1,5 p.p.</li>
