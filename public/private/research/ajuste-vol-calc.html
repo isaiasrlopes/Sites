@@ -132,6 +132,8 @@
 (function (root) {
   "use strict";
 
+  var CUSTOM = "Custom";
+
   function parseISO(s) {
     var p = String(s).slice(0, 10).split("-");
     return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
@@ -187,28 +189,34 @@
     };
   }
 
+  // start of the period: the last date of the series before its first day, so the first day keeps its return
+  // (mirrors _prev_date in myplot.py); the previous weekday misses it when that date is not in the series
+  // (B3 has no session on 31 Dec)
   function periodStartIso(base, dates) {
     if (base === "Max") return dates[0];
     var end = parseISO(dates[dates.length - 1]);
-    var start;
+    var first;
     if (base === "YTD") {
-      start = prevWeekday(new Date(Date.UTC(end.getUTCFullYear(), 0, 1)));
+      first = new Date(Date.UTC(end.getUTCFullYear(), 0, 1));
     } else if (base === "MTD") {
-      start = prevWeekday(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1)));
+      first = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
     } else if (base === "ITD") {
-      start = prevWeekday(parseISO("2016-06-08"));
+      first = parseISO("2016-06-08");
     } else if (base === "ITD*" || base === "ITD2") {
-      start = prevWeekday(parseISO("2025-05-30"));
+      first = parseISO("2025-05-30");
     } else if (/^\d+W$/.test(base)) {
-      start = prevWeekday(addDays(end, -7 * parseInt(base, 10)));
+      first = addDays(end, -7 * parseInt(base, 10));
     } else if (/^\d+M$/.test(base)) {
-      start = prevWeekday(addMonths(end, -parseInt(base, 10)));
+      first = addMonths(end, -parseInt(base, 10));
     } else if (/^\d+Y$/.test(base)) {
-      start = prevWeekday(addYears(end, -parseInt(base, 10)));
+      first = addYears(end, -parseInt(base, 10));
     } else {
       return dates[0];
     }
-    return iso(start);
+    var firstIso = iso(first);
+    var prev = null;
+    for (var i = 0; i < dates.length && dates[i] < firstIso; i++) prev = dates[i];
+    return prev !== null ? prev : iso(prevWeekday(first));
   }
 
   function sliceIndex(dates, startIso) {
@@ -280,18 +288,35 @@
     return texts;
   }
 
-  function compute(meta, label) {
+  // Custom window {from, to}: "from" is where the chart is 1 (the last date on or before it), up to the last date on or before "to"
+  function customBounds(dates, win) {
+    var i0 = 0;
+    var i1 = dates.length - 1;
+    while (i0 + 1 < dates.length && dates[i0 + 1] <= win.from) i0++;
+    while (i1 > i0 + 1 && dates[i1] > win.to) i1--;
+    return [i0, i1];
+  }
+
+  function compute(meta, label, win) {
     var parsed = parseLabel(label);
     var dates = meta.dates;
-    var i0 = sliceIndex(dates, periodStartIso(parsed.base, dates));
-    var winDates = dates.slice(i0);
+    var i0, i1, b;
+    if (parsed.base === CUSTOM && win) {
+      b = customBounds(dates, win);
+      i0 = b[0];
+      i1 = b[1];
+    } else {
+      i0 = sliceIndex(dates, periodStartIso(parsed.base, dates));
+      i1 = dates.length - 1;
+    }
+    var winDates = dates.slice(i0, i1 + 1);
     var nd = meta.roundTo || 4;
     var valuesByCol = {};
     var columns = meta.columns;
     var c, name, sliced, rs, mDates;
     for (c = 0; c < columns.length; c++) {
       name = columns[c];
-      sliced = meta.series[name].slice(i0);
+      sliced = meta.series[name].slice(i0, i1 + 1);
       if (meta.ret) sliced = rebase(sliced, nd);
       valuesByCol[name] = sliced;
     }
@@ -661,7 +686,120 @@
     }
   }
 
+  // Log / Grid toggles: Plotly's active colour is barely visible; paint "on" from the layout itself
+  var TOGGLE_ON_FILL = "#dce6f2";
+  var TOGGLE_ON_STROKE = "#7f95b3";
+
+  function paintToggles(gd) {
+    var meta, fl, btns, i, lab, on, rect, txt;
+    gd = plotEl(gd);
+    if (!gd || !gd.querySelectorAll) return;
+    meta = getMeta(gd);
+    if (!meta || !meta.toggles) return;
+    fl = gd._fullLayout || gd.layout || {};
+    btns = gd.querySelectorAll(".updatemenu-button");
+    for (i = 0; i < btns.length; i++) {
+      txt = btns[i].querySelector("text");
+      rect = btns[i].querySelector("rect");
+      if (!txt || !rect) continue;
+      lab = cleanMenuLabel(txt.textContent);
+      if (lab === "Log") on = !!(fl.yaxis && fl.yaxis.type === "log");
+      else if (lab === "Grid") on = !!(fl.yaxis && fl.yaxis.showgrid);
+      else continue;
+      setStyle(rect, "fill", on ? TOGGLE_ON_FILL : "#ffffff");
+      setStyle(rect, "stroke", on ? TOGGLE_ON_STROKE : "#bec8d9");
+      setStyle(rect, "strokeWidth", "1px");
+    }
+    compactMenus(gd, fl);
+    watchMenus(gd);
+  }
+
+  function setStyle(el, k, v) {
+    if (el.style[k] !== v) el.style[k] = v;
+  }
+
+  // Plotly sizes menus with fixed room (30px minimum height, 40px around the text);
+  // with the toggles the three controls are shrunk to the text, at one common size.
+  var TOGGLE_H = 24;
+  var TOGGLE_TEXT_PAD = 8;
+  var TOGGLE_ARROW_W = 14;
+  var measureCtx = null;
+
+  function textWidth(label, font) {
+    if (!measureCtx) {
+      try {
+        measureCtx = root.document.createElement("canvas").getContext("2d");
+      } catch (e) {
+        return 0;
+      }
+    }
+    measureCtx.font = font;
+    return measureCtx.measureText(label).width;
+  }
+
+  function setAttr(el, k, v) {
+    if (el && el.getAttribute(k) !== String(v)) el.setAttribute(k, String(v));
+  }
+
+  // Absolute values (Plotly reuses the nodes): its text sits at height/2 + 3, the arrow at
+  // height/2 + 5 and 5px inside the right edge.
+  function shrink(rect, txt, w) {
+    if (!rect) return;
+    setAttr(rect, "width", w);
+    setAttr(rect, "height", TOGGLE_H);
+    setAttr(txt, "y", TOGGLE_H / 2 + 3);
+  }
+
+  function compactMenus(gd, fl) {
+    var menus = fl.updatemenus || [];
+    var font = "11px " + ((menus[0] && menus[0].font && menus[0].font.family) || "Open Sans, verdana, arial, sans-serif");
+    var maxT = 0;
+    var k, j, b, w, head, m, btns;
+    for (k = 0; k < menus.length; k++) {
+      b = menus[k].buttons || [];
+      for (j = 0; j < b.length; j++) maxT = Math.max(maxT, textWidth(cleanMenuLabel(b[j].label || ""), font));
+    }
+    if (!maxT) return;
+    w = Math.ceil(maxT + 2 * TOGGLE_TEXT_PAD + TOGGLE_ARROW_W);
+    head = gd.querySelector(".updatemenu-header");
+    if (head) {
+      shrink(head.querySelector("rect"), head.querySelector("text"), w);
+      m = /translate\(([-\d.]+)/.exec(head.getAttribute("transform") || "");
+      var arrow = head.parentNode && head.parentNode.querySelector(".updatemenu-header-arrow");
+      if (arrow) {
+        setAttr(arrow, "x", (m ? parseFloat(m[1]) : 0) + w - 5);
+        setAttr(arrow, "y", TOGGLE_H / 2 + 5);
+      }
+    }
+    btns = gd.querySelectorAll(".updatemenu-button");
+    for (j = 0; j < btns.length; j++) {
+      // the open period list is made of .updatemenu-button too: leave it to Plotly
+      if (btns[j].closest(".updatemenu-dropdown-button-group")) continue;
+      shrink(btns[j].querySelector("rect"), btns[j].querySelector("text"), w);
+    }
+  }
+
+  // Plotly redraws menus on hover, open and relayout: shrink again whatever it rebuilt.
+  function watchMenus(gd) {
+    var box, obs, queued = false;
+    if (gd._libmainMenuObs || typeof MutationObserver === "undefined") return;
+    box = gd.querySelector(".updatemenu-container");
+    if (!box) return;
+    obs = new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      setTimeout(function () {
+        queued = false;
+        paintToggles(gd);
+      }, 0);
+    });
+    obs.observe(box, { childList: true, subtree: true });
+    gd._libmainMenuObs = obs;
+  }
+
   var MENU_BUTTON_PX = 34;
+  var TOGGLE_BUTTON_PX = 24;
+  var TOGGLE_GAP_PX = 6;
   var MENU_GAP_PX = 8;
 
   function stackUpdateMenus(gd) {
@@ -676,13 +814,26 @@
     var mt = (fl.margin && fl.margin.t) || 80;
     var mb = (fl.margin && fl.margin.b) || 40;
     var plotH = Math.max(h - mt - mb, 160);
-    var y2 = Math.max(1.0 - (MENU_BUTTON_PX + MENU_GAP_PX) / plotH, 0.55);
-    var cur = fl.updatemenus[1].y;
-    if (cur != null && Math.abs(cur - y2) < 0.004) return;
+    var tm = getMeta(gd);
+    var step = tm && tm.toggles
+      ? (TOGGLE_BUTTON_PX + TOGGLE_GAP_PX) / plotH
+      : (MENU_BUTTON_PX + MENU_GAP_PX) / plotH;
+    // every menu after the first one row lower (period dropdown, then Log / Grid or the options dropdown)
+    var upd = {};
+    var n = 0;
+    var k, yk, cur;
+    for (k = 1; k < fl.updatemenus.length; k++) {
+      yk = Math.max(1.0 - k * step, k === 1 ? 0.55 : 0.3);
+      cur = fl.updatemenus[k].y;
+      if (cur != null && Math.abs(cur - yk) < 0.004) continue;
+      upd["updatemenus[" + k + "].y"] = yk;
+      n++;
+    }
+    if (!n) return;
     gd._libmainStacking = true;
     var ret;
     try {
-      ret = Plotly.relayout(gd, { "updatemenus[1].y": y2 });
+      ret = Plotly.relayout(gd, upd);
     } catch (e) {
       gd._libmainStacking = false;
       return;
@@ -724,9 +875,18 @@
 
     var meta = getMeta(gd);
     if (!meta || !meta.libmainLookback || !label) return;
-    if (label === gd._libmainPeriod) return;
+    var isCustom = parseLabel(label).base === CUSTOM;
+    // Custom starts from what is on screen until a window is chosen
+    if (isCustom && !gd._libmainCustom) gd._libmainCustom = gd._libmainWin || null;
+    var key = isCustom && gd._libmainCustom
+      ? label + "|" + gd._libmainCustom.from + "|" + gd._libmainCustom.to
+      : label;
+    if (key === (gd._libmainPeriodKey || gd._libmainPeriod)) {
+      syncCustomBox(gd, meta, label);
+      return;
+    }
 
-    var computed = compute(meta, label);
+    var computed = compute(meta, label, isCustom ? gd._libmainCustom : null);
     var columns = meta.columns;
     var n = columns.length;
     var hoverIdx = hoverTraceIndex(gd);
@@ -784,8 +944,10 @@
         return d.toISOString().slice(0, 10);
       })(computed.dates[computed.dates.length - 1])],
       "xaxis.autorange": false,
-      "yaxis.type":
-        computed.base === "MTD" ? "linear" : meta.logy ? "log" : "linear",
+      // with the Log toggle the scale is the user's: keep it across periods
+      "yaxis.type": meta.toggles
+        ? ((gd.layout.yaxis && gd.layout.yaxis.type) || "linear")
+        : computed.base === "MTD" ? "linear" : meta.logy ? "log" : "linear",
     };
     if (meta.yaxisRange) {
       yRelayout["yaxis.range"] = meta.yaxisRange;
@@ -793,9 +955,229 @@
     } else {
       yRelayout["yaxis.autorange"] = true;
     }
-    Plotly.relayout(gd, yRelayout);
-
     gd._libmainPeriod = label;
+    gd._libmainPeriodKey = key;
+    var nd = computed.dates.length;
+    if (nd) {
+      gd._libmainWin = { from: computed.dates[0], to: computed.dates[nd - 1] };
+    }
+    Plotly.relayout(gd, yRelayout);
+    syncCustomBox(gd, meta, label);
+  }
+
+  /* Custom period: date boxes under the menus and/or a drag on the plot. */
+
+  function periodMenuIndex(gd, meta) {
+    var layout = gd._fullLayout || gd.layout || {};
+    var menus = layout.updatemenus || [];
+    var labels = meta.periods || [];
+    var m, b;
+    for (m = 0; m < menus.length; m++) {
+      if (!menus[m].buttons) continue;
+      for (b = 0; b < menus[m].buttons.length; b++) {
+        if (labels.indexOf(cleanMenuLabel(menus[m].buttons[b].label)) >= 0) return m;
+      }
+    }
+    return -1;
+  }
+
+  // switch to Custom with gd._libmainCustom: through the menu, so its label says Custom
+  function selectCustom(gd, meta) {
+    var Plotly = getPlotly();
+    var cur = gd._libmainPeriod || meta.defaultPeriod || "";
+    var want = CUSTOM + (parseLabel(cur).monthly ? " (M)" : "");
+    var m = periodMenuIndex(gd, meta);
+    var btns, b;
+    if (meta.periods.indexOf(want) < 0) want = CUSTOM;
+    if (parseLabel(cur).base === CUSTOM || m < 0 || !Plotly) {
+      applyPeriod(gd, parseLabel(cur).base === CUSTOM ? cur : want);
+      return;
+    }
+    btns = (gd._fullLayout || gd.layout).updatemenus[m].buttons;
+    for (b = 0; b < btns.length; b++) {
+      if (cleanMenuLabel(btns[b].label) === want) {
+        var upd = {};
+        upd["updatemenus[" + m + "].active"] = b;
+        gd._libmainPeriod = null;
+        gd._libmainPeriodKey = null;
+        Plotly.relayout(gd, upd);
+        applyPeriod(gd, want);
+        return;
+      }
+    }
+    applyPeriod(gd, want);
+  }
+
+  function setCustom(gd, meta, from, to) {
+    var dates = meta.dates;
+    if (!from || !to) return;
+    if (from > to) {
+      var t = from;
+      from = to;
+      to = t;
+    }
+    if (from < dates[0]) from = dates[0];
+    if (to > dates[dates.length - 1]) to = dates[dates.length - 1];
+    gd._libmainCustom = { from: from, to: to };
+    selectCustom(gd, meta);
+  }
+
+  // dd/mm/yy: short enough for the right margin on a phone
+  function shortDate(isoDate) {
+    var s = String(isoDate || "");
+    return s.length >= 10 ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(2, 4) : s;
+  }
+
+  function isTouch() {
+    try {
+      return !!(root.matchMedia && root.matchMedia("(pointer: coarse)").matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Small text "dd/mm/yy → dd/mm/yy"; each date opens the native date picker.
+  // Touch: an invisible input sits on the date (a tap opens the picker); mouse: showPicker().
+  function customBox(gd, meta) {
+    var box = gd._libmainCustomBox;
+    var touch = isTouch();
+    var mk, arrow;
+    if (box && box.isConnected) return box;
+    box = root.document.createElement("div");
+    box.className = "libmain-custom-period";
+    box.style.cssText =
+      "position:absolute;z-index:5;display:none;flex-direction:row;align-items:center;gap:4px;" +
+      "white-space:nowrap;font:12px 'Open Sans',verdana,arial,sans-serif;color:#506784;";
+    mk = function (lab) {
+      var wrap = root.document.createElement("span");
+      var txt = root.document.createElement("span");
+      var inp = root.document.createElement("input");
+      wrap.style.cssText = "position:relative;display:inline-block;cursor:pointer;";
+      wrap.title = lab;
+      txt.style.cssText = "border-bottom:1px dotted #8a9ab0;";
+      inp.type = "date";
+      inp.min = meta.dates[0];
+      inp.max = meta.dates[meta.dates.length - 1];
+      inp.setAttribute("aria-label", lab);
+      inp.style.cssText =
+        "position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;" +
+        "font-size:16px;" + (touch ? "" : "pointer-events:none;");
+      inp.addEventListener("change", function () {
+        setCustom(gd, meta, box._from.value, box._to.value);
+      });
+      if (!touch) {
+        wrap.addEventListener("click", function () {
+          try {
+            if (inp.showPicker) inp.showPicker();
+            else inp.focus();
+          } catch (e) {
+            inp.focus();
+          }
+        });
+      }
+      wrap.appendChild(txt);
+      wrap.appendChild(inp);
+      box.appendChild(wrap);
+      inp._text = txt;
+      return inp;
+    };
+    box._from = mk("De");
+    arrow = root.document.createElement("span");
+    arrow.textContent = "→";
+    box.appendChild(arrow);
+    box._to = mk("Até");
+    if (root.getComputedStyle && root.getComputedStyle(gd).position === "static") {
+      gd.style.position = "relative";
+    }
+    gd.appendChild(box);
+    gd._libmainCustomBox = box;
+    return box;
+  }
+
+  // at the foot of the chart, left of the plot area: the bottom margin is sized for it, so
+  // two-line tick labels after a zoom ("May 17 / 2026") never reach it
+  function placeCustomBox(gd, meta, box) {
+    var area = plotArea(gd);
+    var g = gd.getBoundingClientRect();
+    var left, ticks, i, r;
+    if (!area) return;
+    // left edge of the chart as seen: the y tick labels, else the plot area
+    left = area.l;
+    ticks = gd.querySelectorAll(".ytick text");
+    for (i = 0; i < ticks.length; i++) {
+      r = ticks[i].getBoundingClientRect();
+      if (r.width) left = Math.min(left, r.left - g.left);
+    }
+    box.style.top = "";
+    box.style.bottom = "2px";
+    box.style.left = Math.max(0, left) + "px";
+  }
+
+  // the dates of what is on screen, for every period; changing one switches to Custom
+  function syncCustomBox(gd, meta, label) {
+    var box, win;
+    if (!meta.customDates || !root.document) return;
+    box = customBox(gd, meta);
+    win = parseLabel(label || "").base === CUSTOM && gd._libmainCustom ? gd._libmainCustom : gd._libmainWin;
+    if (!win) return;
+    box.style.display = "flex";
+    placeCustomBox(gd, meta, box);
+    box._from.value = win.from;
+    box._to.value = win.to;
+    box._from._text.textContent = shortDate(win.from);
+    box._to._text.textContent = shortDate(win.to);
+  }
+
+  // a zoom drag reports "xaxis.range[0]" / "xaxis.range[1]"; applyPeriod sets "xaxis.range"
+  function dragWindow(e) {
+    var a, b;
+    if (!e || typeof e !== "object") return null;
+    a = e["xaxis.range[0]"];
+    b = e["xaxis.range[1]"];
+    if (a == null || b == null) return null;
+    return [dateKey(a), dateKey(b)];
+  }
+
+  // Log forces a full replot; on the phone the Log button could vanish until the next
+  // period change redrew the menus. Redraw them once, the way a period change does.
+  function redrawMenus(gd) {
+    var Plotly = getPlotly();
+    var fl = gd._fullLayout || gd.layout;
+    if (!Plotly || gd._libmainMenuRedraw || !fl || !fl.updatemenus) return;
+    gd._libmainMenuRedraw = true;
+    setTimeout(function () {
+      var upd = {};
+      var k;
+      for (k = 0; k < fl.updatemenus.length; k++) {
+        upd["updatemenus[" + k + "].active"] = fl.updatemenus[k].active;
+      }
+      function clear() {
+        gd._libmainMenuRedraw = false;
+        paintToggles(gd);
+      }
+      try {
+        var ret = Plotly.relayout(gd, upd);
+        if (ret && typeof ret.then === "function") ret.then(clear, clear);
+        else clear();
+      } catch (err) {
+        clear();
+      }
+    }, 50);
+  }
+
+  function onRelayout(gd, meta, e) {
+    var w = meta.customDrag ? dragWindow(e) : null;
+    if (meta.toggles) {
+      setTimeout(function () {
+        paintToggles(gd);
+      }, 0);
+      if (e && e["yaxis.type"] !== undefined) redrawMenus(gd);
+    }
+    if (w) {
+      setCustom(gd, meta, w[0], w[1]);
+      return;
+    }
+    onPeriodChange(gd, lookbackLabel(e) || activePeriodLabel(gd, meta));
   }
 
   function onPeriodChange(gd, label) {
@@ -813,17 +1195,22 @@
     gd._libmainBound = true;
     gd._libmainMeta = meta;
     gd._libmainPeriod = meta.defaultPeriod || meta.lookbackPeriod;
+    if (meta.customDates || meta.customDrag) {
+      var c0 = compute(meta, gd._libmainPeriod);
+      var n0 = c0.dates.length;
+      if (n0) gd._libmainWin = { from: c0.dates[0], to: c0.dates[n0 - 1] };
+    }
+    bindDragShade(gd, meta);
+    bindLongPress(gd, meta);
+    syncCustomBox(gd, meta, gd._libmainPeriod);
 
     gd.addEventListener("plotly_relayout", function (ev) {
-      var detail = (ev && ev.detail) || {};
-      var label = lookbackLabel(detail) || activePeriodLabel(gd, meta);
-      onPeriodChange(gd, label);
+      onRelayout(gd, meta, (ev && ev.detail) || {});
     });
 
     if (typeof gd.on === "function") {
       gd.on("plotly_relayout", function (e) {
-        var label = lookbackLabel(e) || activePeriodLabel(gd, meta);
-        onPeriodChange(gd, label);
+        onRelayout(gd, meta, e);
       });
     }
   }
@@ -933,6 +1320,211 @@
     );
   }
 
+  /* Drag: Plotly greys what is left out of the zoom box; shade the chosen stretch instead. */
+
+  function dragShadeStyle() {
+    var st;
+    if (!root.document || root.document.getElementById("libmain-drag-shade-css")) return;
+    st = root.document.createElement("style");
+    st.id = "libmain-drag-shade-css";
+    st.textContent =
+      ".libmain-drag .zoomlayer .zoombox{fill-opacity:0!important;stroke-opacity:0!important}" +
+      ".libmain-drag .zoomlayer .zoombox-corners{display:none!important}";
+    root.document.head.appendChild(st);
+  }
+
+  function newShade(gd, area, x0) {
+    var shade = root.document.createElement("div");
+    if (root.getComputedStyle && root.getComputedStyle(gd).position === "static") {
+      gd.style.position = "relative";
+    }
+    shade.style.cssText =
+      "position:absolute;pointer-events:none;z-index:4;background:rgba(68,68,68,0.18);" +
+      "border-left:1px solid rgba(68,68,68,0.5);border-right:1px solid rgba(68,68,68,0.5);" +
+      "top:" + area.t + "px;height:" + area.h + "px;left:" + x0 + "px;width:0;";
+    gd.appendChild(shade);
+    return shade;
+  }
+
+  // pixel inside the graph div -> date of the x axis
+  function pxToDate(gd, x) {
+    var xa = gd._fullLayout && gd._fullLayout.xaxis;
+    if (!xa) return null;
+    if (typeof xa.p2d === "function") return dateKey(xa.p2d(x - xa._offset));
+    return dateKey(xa.p2c(x - xa._offset));
+  }
+
+  /* Touch: a long press (finger still for LONG_PRESS_MS) starts the period selection;
+     a normal touch keeps scrubbing the hover. */
+
+  var LONG_PRESS_MS = 700;
+  var LONG_PRESS_SLOP_PX = 10;
+  var MIN_SELECT_PX = 8;
+
+  function bindLongPress(gd, meta) {
+    var timer = null;
+    var sx = 0;
+    var sy = 0;
+    var x0 = 0;
+    var x1 = 0;
+    var area = null;
+    var shade = null;
+    gd = plotEl(gd);
+    if (!gd || gd._libmainLongPress || !meta || !meta.customDrag || !gd.addEventListener) return;
+    gd._libmainLongPress = true;
+    gd.style.webkitTouchCallout = "none";
+    gd.style.webkitUserSelect = "none";
+    gd.style.userSelect = "none";
+
+    function localX(clientX) {
+      var x = clientX - gd.getBoundingClientRect().left;
+      return Math.max(area.l, Math.min(area.l + area.w, x));
+    }
+
+    function reset() {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (shade && shade.parentNode) shade.parentNode.removeChild(shade);
+      shade = null;
+    }
+
+    function enter() {
+      timer = null;
+      x0 = x1 = localX(sx);
+      shade = newShade(gd, area, x0);
+      try {
+        if (root.navigator && root.navigator.vibrate) root.navigator.vibrate(15);
+      } catch (e) {}
+    }
+
+    gd.addEventListener(
+      "touchstart",
+      function (ev) {
+        var r, x, y;
+        reset();
+        if (ev.touches.length !== 1 || menuItem(ev)) return;
+        area = plotArea(gd);
+        if (!area) return;
+        r = gd.getBoundingClientRect();
+        sx = ev.touches[0].clientX;
+        sy = ev.touches[0].clientY;
+        x = sx - r.left;
+        y = sy - r.top;
+        if (x < area.l || x > area.l + area.w || y < area.t || y > area.t + area.h) return;
+        timer = setTimeout(enter, LONG_PRESS_MS);
+      },
+      { passive: true, capture: true }
+    );
+    gd.addEventListener(
+      "touchmove",
+      function (ev) {
+        var t = ev.touches[0];
+        if (timer) {
+          if (
+            ev.touches.length !== 1 ||
+            Math.abs(t.clientX - sx) > LONG_PRESS_SLOP_PX ||
+            Math.abs(t.clientY - sy) > LONG_PRESS_SLOP_PX
+          ) {
+            clearTimeout(timer);
+            timer = null;
+          }
+          return;
+        }
+        if (!shade) return;
+        if (ev.cancelable) ev.preventDefault();
+        x1 = localX(t.clientX);
+        shade.style.left = Math.min(x0, x1) + "px";
+        shade.style.width = Math.abs(x1 - x0) + "px";
+      },
+      { passive: false, capture: true }
+    );
+    gd.addEventListener(
+      "touchend",
+      function (ev) {
+        var a, b;
+        if (shade) {
+          if (ev.cancelable) ev.preventDefault();
+          if (Math.abs(x1 - x0) >= MIN_SELECT_PX) {
+            a = pxToDate(gd, Math.min(x0, x1));
+            b = pxToDate(gd, Math.max(x0, x1));
+            if (a && b) {
+              // the scrub label points at the old window
+              try {
+                getPlotly().Fx.unhover(gd);
+              } catch (e) {}
+              setCustom(gd, meta, a, b);
+            }
+          }
+        }
+        reset();
+      },
+      { passive: false, capture: true }
+    );
+    gd.addEventListener("touchcancel", reset, { passive: true, capture: true });
+    gd.addEventListener(
+      "contextmenu",
+      function (ev) {
+        if (shade || timer) ev.preventDefault();
+      },
+      true
+    );
+  }
+
+  function bindDragShade(gd, meta) {
+    var shade = null;
+    var x0 = 0;
+    var area = null;
+    gd = plotEl(gd);
+    if (!gd || gd._libmainDragShade || !meta || !meta.customDrag) return;
+    gd._libmainDragShade = true;
+    dragShadeStyle();
+    gd.classList.add("libmain-drag");
+
+    function clampX(clientX) {
+      var r = gd.getBoundingClientRect();
+      var x = clientX - r.left;
+      return Math.max(area.l, Math.min(area.l + area.w, x));
+    }
+
+    function move(ev) {
+      var x;
+      if (!shade) return;
+      x = clampX(ev.clientX);
+      shade.style.left = Math.min(x0, x) + "px";
+      shade.style.width = Math.abs(x - x0) + "px";
+    }
+
+    function end() {
+      root.removeEventListener("mousemove", move, true);
+      root.removeEventListener("mouseup", end, true);
+      if (shade && shade.parentNode) shade.parentNode.removeChild(shade);
+      shade = null;
+    }
+
+    gd.addEventListener(
+      "mousedown",
+      function (ev) {
+        var r, x, y;
+        if (ev.button !== 0 || menuItem(ev)) return;
+        area = plotArea(gd);
+        if (!area) return;
+        r = gd.getBoundingClientRect();
+        x = ev.clientX - r.left;
+        y = ev.clientY - r.top;
+        if (x < area.l || x > area.l + area.w || y < area.t || y > area.t + area.h) return;
+        end();
+        if (root.getComputedStyle && root.getComputedStyle(gd).position === "static") {
+          gd.style.position = "relative";
+        }
+        x0 = x;
+        shade = newShade(gd, area, x0);
+        root.addEventListener("mousemove", move, true);
+        root.addEventListener("mouseup", end, true);
+      },
+      true
+    );
+  }
+
   function bindTouch(gd) {
     var opts = { passive: true, capture: true };
     gd = plotEl(gd);
@@ -1019,6 +1611,7 @@
           stackUpdateMenus(plots[i]);
         }
         bindOne(plots[i]);
+        paintToggles(plots[i]);
         bindHover(plots[i]);
         bindTouch(plots[i]);
       } catch (e) {}
@@ -1029,6 +1622,7 @@
     equalizeUpdateMenus(gd);
     stackUpdateMenus(gd);
     bindOne(gd);
+    paintToggles(gd);
     bindHover(gd);
     bindTouch(gd);
   }
@@ -1120,7 +1714,7 @@
   }
 
   root.LibMainPlot = {
-    rev: 8,
+    rev: 9,
     bindAll: bindAll,
     bindTouch: bindTouch,
     bindTouchAll: bindTouchAll,
@@ -1152,8 +1746,11 @@
           stackUpdateMenus(ev.target);
         }
         bindOne(ev.target);
+        paintToggles(ev.target);
         bindHover(ev.target);
         bindTouch(ev.target);
+        var box = ev.target && ev.target._libmainCustomBox;
+        if (box && box.style.display !== "none") placeCustomBox(ev.target, getMeta(ev.target), box);
       },
       true
     );
@@ -8689,7 +9286,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>antes: 71s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-09
+<pre>antes: 76s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-09
 </pre>
 </div>
 </div>
@@ -8703,7 +9300,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>depois: 70s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-09
+<pre>depois: 74s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-09
 </pre>
 </div>
 </div>
