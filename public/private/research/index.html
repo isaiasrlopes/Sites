@@ -72,12 +72,12 @@
   details.et[open] summary { margin-bottom: 8px; }
   details.et[open] summary::after { transform: rotate(90deg); }
   p.dec-lead.dec-top { margin: 0 0 2px; }
-  .filtros { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; padding: 14px 0 16px; border-top: 1px solid var(--line); }
+  .filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; padding: 14px 0 16px; border-top: 1px solid var(--line); }
   .f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
   .f input, .f select { font: inherit; font-size: 14px; color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
                         padding: 5px 8px; background: #fff; height: 32px; }
   .f input:focus, .f select:focus { outline: 2px solid rgba(170, 0, 45, .25); border-color: var(--accent); }
-  .f input[type=search] { width: 240px; max-width: 100%; }
+  .f input[type=search] { width: 190px; max-width: 100%; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; }
   .chips button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--muted);
                   border-radius: 16px; padding: 4px 11px; height: 32px; cursor: pointer; }
@@ -106,17 +106,17 @@
   <h1>Pesquisas</h1>
   <p class="sub">Uma linha por pesquisa; clique nas etapas, na decisão ou na timeline para abrir. As etapas de cada pesquisa estão em ordem: cada uma parte da conclusão da anterior. O relatório de cada etapa fica congelado na data em que foi feito; a decisão e a timeline ficam aqui para serem acompanhados e não dependerem do retorno de curto prazo.</p>
   <div class="filtros">
-    <label class="f">Buscar (nome, etapa ou marco)<input type="search" id="q" placeholder="ex.: camada, teto, produção"></label>
+    <label class="f">Buscar (nome, etapa ou marco)<input type="search" id="q" placeholder="ex.: camada, teto"></label>
     <div class="f">Status
       <div class="chips" id="st">
-        <button type="button" data-v="" class="on">todas</button><button type="button" data-v="andamento">em andamento</button><button type="button" data-v="producao">em produção</button><button type="button" data-v="decidida">decidida</button>
+        <button type="button" data-v="" class="on">todas</button><button type="button" data-v="andamento">em andamento</button><button type="button" data-v="concluida">concluída</button>
       </div>
     </div>
     <label class="f">Ano<select id="ano"><option value="">todos</option></select></label>
     <div class="f">Período
       <div class="periodo"><input type="date" id="de"> <span>a</span> <input type="date" id="ate"></div>
     </div>
-    <label class="f">Ordem<select id="ord"><option value="1">mais antiga primeiro</option><option value="-1">mais recente primeiro</option></select></label>
+    <label class="f">Ordem<select id="ord"><option value="1">mais antiga</option><option value="-1">mais recente</option></select></label>
   </div>
   <div class="barinfo"><span id="cont"></span> <button type="button" id="limpar" hidden>· limpar filtros</button></div>
   <table id="pesquisas">
@@ -125,7 +125,7 @@
       <tr><th>Pesquisa</th><th>Etapas</th><th>Decisão</th><th>Timeline</th></tr>
     </thead>
     <tbody>
-      <tr data-st="decidida">
+      <tr data-st="concluida">
         <td class="tema">L&amp;S Neutralização nos Choques de Mercado</td>
         <td><details class="et"><summary>3 etapas · monitoramento</summary>
           <ol class="pesq">
@@ -179,7 +179,7 @@
           </details>
         </td>
       </tr>
-      <tr data-st="producao">
+      <tr data-st="concluida">
         <td class="tema">Managed Volatility</td>
         <td><details class="et"><summary>6 etapas · 4 apêndices · monitoramento</summary>
           <ol class="pesq">
@@ -292,7 +292,7 @@
           </details>
         </td>
       </tr>
-      <tr data-st="producao">
+      <tr data-st="concluida">
         <td class="tema">L&amp;S Size</td>
         <td><details class="et"><summary>1 etapa · 2 apêndices</summary>
           <ol class="pesq">
@@ -346,7 +346,7 @@
           </details>
         </td>
       </tr>
-      <tr data-st="producao">
+      <tr data-st="concluida">
         <td class="tema">L&amp;S Legs ρ Risk</td>
         <td><details class="et"><summary>2 etapas · 1 apêndice</summary>
           <ol class="pesq">
@@ -407,7 +407,7 @@
           </details>
         </td>
       </tr>
-      <tr data-st="producao">
+      <tr data-st="concluida">
         <td class="tema">Factors Crypto</td>
         <td><details class="et"><summary>1 etapa</summary>
           <ol class="pesq">
