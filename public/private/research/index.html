@@ -77,7 +77,7 @@
   .f input, .f select { font: inherit; font-size: 14px; color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
                         padding: 5px 8px; background: #fff; height: 32px; }
   .f input:focus, .f select:focus { outline: 2px solid rgba(170, 0, 45, .25); border-color: var(--accent); }
-  .f input[type=search] { width: 190px; max-width: 100%; }
+  .f input[type=search] { width: 160px; max-width: 100%; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; }
   .chips button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--muted);
                   border-radius: 16px; padding: 4px 9px; height: 32px; cursor: pointer; }
@@ -106,16 +106,17 @@
   <h1>Pesquisas</h1>
   <p class="sub">Uma linha por pesquisa; clique nas etapas, na decisão ou na timeline para abrir. As etapas de cada pesquisa estão em ordem: cada uma parte da conclusão da anterior. O relatório de cada etapa fica congelado na data em que foi feito; a decisão e a timeline ficam aqui para serem acompanhados e não dependerem do retorno de curto prazo.</p>
   <div class="filtros">
-    <label class="f">Buscar<input type="search" id="q" placeholder="nome, etapa ou marco" title="Busca no nome da pesquisa, nas etapas e nos marcos"></label>
+    <label class="f">Buscar<input type="search" id="q" placeholder="nome, etapa, marco" title="Busca no nome da pesquisa, nas etapas e nos marcos"></label>
     <div class="f">Status
       <div class="chips" id="st">
         <button type="button" data-v="" class="on">todas</button><button type="button" data-v="andamento">em andamento</button><button type="button" data-v="pendente">pendente</button><button type="button" data-v="concluida">concluída</button>
       </div>
     </div>
+    <label class="f">Ordem<select id="ord"><option value="1">mais antiga</option><option value="-1">mais recente</option></select></label>
     <div class="f">Período
       <div class="periodo"><input type="date" id="de"> <span>a</span> <input type="date" id="ate"></div>
     </div>
-    <label class="f">Ordem<select id="ord"><option value="1">mais antiga</option><option value="-1">mais recente</option></select></label>
+    <label class="f">Ano<select id="ano"><option value="">todos</option></select></label>
   </div>
   <div class="barinfo"><span id="cont"></span> <button type="button" id="limpar" hidden>· limpar filtros</button></div>
   <table id="pesquisas">
@@ -520,8 +521,7 @@
   });
 
   const anos = [...new Set(R.flatMap(r => r.marcos.map(m => m.d && m.d.slice(0, 4)).filter(Boolean)))].sort();
-  // the same dropdown sorts (1 / -1) or picks a year (y2026)
-  $("ord").insertAdjacentHTML("beforeend", anos.map(a => '<option value="y' + a + '">' + a + "</option>").join(""));
+  $("ano").insertAdjacentHTML("beforeend", anos.map(a => '<option value="' + a + '">' + a + "</option>").join(""));
 
   const S = { q: "", st: "", ano: "", de: "", ate: "", ord: 1 };
   const temData = () => S.ano || S.de || S.ate;
@@ -582,15 +582,11 @@
     S.st = b.dataset.v; $("st").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); render();
   });
   ["de", "ate"].forEach(k => $(k).addEventListener("change", e => { S[k] = e.target.value; render(); }));
-  $("ord").addEventListener("change", e => {
-    const v = e.target.value;
-    if (v[0] === "y") { S.ano = v.slice(1); S.ord = 1; } else { S.ano = ""; S.ord = +v; }
-    render();
-  });
+  $("ord").addEventListener("change", e => { S.ord = +e.target.value; render(); });
+  $("ano").addEventListener("change", e => { S.ano = e.target.value; render(); });
   $("limpar").addEventListener("click", () => {
     Object.assign(S, { q: "", st: "", ano: "", de: "", ate: "" });
-    ["q", "de", "ate"].forEach(k => $(k).value = "");
-    $("ord").value = "1"; S.ord = 1;
+    ["q", "de", "ate", "ano"].forEach(k => $(k).value = "");
     $("st").querySelectorAll("button").forEach((x, i) => x.classList.toggle("on", i === 0));
     render();
   });
