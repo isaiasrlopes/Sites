@@ -502,13 +502,14 @@
     const tl = tr.querySelector("details.tlx");
     const marcos = [...tl.querySelectorAll(":scope > ul.plano > li")].map(li => ({ li, d: iso(li.querySelector("b")?.textContent || "") }));
     const datas = marcos.map(m => m.d).filter(Boolean);
-    // period under the name: first milestone to the last one done
+    // period under the name: first milestone to the last one done ("em andamento" while undecided)
     const feitos = marcos.filter(m => m.d && m.li.classList.contains("done")).map(m => m.d);
     const td = tr.querySelector("td.tema");
     td.innerHTML = '<span class="nm">' + td.innerHTML + "</span>";
     if (datas.length) {
       const fim = feitos.length ? feitos[feitos.length - 1] : datas[0];
-      td.insertAdjacentHTML("beforeend", '<span class="dt">' + br(datas[0]) + (fim > datas[0] ? " → " + br(fim) : "") + "</span>");
+      const ate = tr.dataset.st === "andamento" ? "em andamento" : fim > datas[0] ? br(fim) : "";
+      td.insertAdjacentHTML("beforeend", '<span class="dt">' + br(datas[0]) + (ate ? " → " + ate : "") + "</span>");
     }
     return {
       tr, tl, marcos, ini: datas[0] || "9999", st: tr.dataset.st,
