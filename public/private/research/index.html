@@ -19,6 +19,7 @@
   th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--line); padding: 8px 10px; }
   td { vertical-align: top; border-bottom: 1px solid var(--line); padding: 14px 10px; }
   td.tema { font-weight: 600; }
+  td.tema .dt { display: block; margin-top: 3px; font-weight: 400; font-size: 12px; color: #a3a39e; }
   col.c-tema { width: 22%; } col.c-pesq { width: 28%; } col.c-dec { width: 31%; } col.c-time { width: 19%; }
   ol.pesq { margin: 0; padding-left: 18px; }
   ol.pesq li { margin-bottom: 8px; }
@@ -169,7 +170,7 @@
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>5 marcos · 05/10/2026 a 24/11/2026 · próximo: gatilho</summary>
+          <details class="tlx"><summary>5 marcos · próximo: gatilho</summary>
           <ul class="plano">
             <li class="done"><b>05/10/2026</b> início</li>
             <li class="done"><b>13/11/2026</b> decisão registrada</li>
@@ -278,7 +279,7 @@
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>8 marcos · 18/11/2026 a 30/11/2026</summary>
+          <details class="tlx"><summary>8 marcos</summary>
           <ul class="plano">
             <li class="done"><b>18/11/2026</b> início: fundamentos e Long Only Vol Scaled by Market</li>
             <li class="done"><b>23/11/2026</b> camada 1 (homocedastização) e camada 2 (volatility scaling)</li>
@@ -335,7 +336,7 @@
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>4 marcos · 01/12/2026 a 04/12/2026</summary>
+          <details class="tlx"><summary>4 marcos</summary>
           <ul class="plano">
             <li class="done"><b>01/12/2026</b> início: diagnóstico; neutralização e calendário</li>
             <li class="done"><b>02/12/2026</b> limites L/S e neutralização por beta descartados; nível do LS e correlação; emenda do small</li>
@@ -392,7 +393,7 @@
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>7 marcos · 02/12/2026 a 07/12/2026 · em aberto</summary>
+          <details class="tlx"><summary>7 marcos · em aberto</summary>
           <ul class="plano">
             <li class="done"><b>02/12/2026</b> início, a partir do size; mediana pura reprovada, teto aprovado</li>
             <li class="done"><b>02/12/2026</b> teto, fatores e LS a 12% e pernas a 2× em produção</li>
@@ -436,7 +437,7 @@
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>1 marco · 08/12/2026</summary>
+          <details class="tlx"><summary>1 marco</summary>
           <ul class="plano">
             <li class="done"><b>08/12/2026</b> revisão, decisão e produção (Factors, ApiCrypto, <code>crypto.ipynb</code>)</li>
           </ul>
@@ -474,7 +475,7 @@
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>2 marcos · 08/12/2026 · em aberto</summary>
+          <details class="tlx"><summary>2 marcos · em aberto</summary>
           <ul class="plano">
             <li class="done"><b>08/12/2026</b> previsão da vol: o viés vem da correlação alta, não da janela</li>
             <li class="done"><b>08/12/2026</b> Sharpe por janela e estimador: a vol simples de 6 meses fica</li>
@@ -495,14 +496,24 @@
   const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const iso = t => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t.trim()); return m ? m[3] + "-" + m[2] + "-" + m[1] : null; };
 
+  const br = d => d.slice(8) + "/" + d.slice(5, 7) + "/" + d.slice(2, 4);
+
   const R = [...tbody.querySelectorAll("tr[data-st]")].map(tr => {
     const tl = tr.querySelector("details.tlx");
     const marcos = [...tl.querySelectorAll(":scope > ul.plano > li")].map(li => ({ li, d: iso(li.querySelector("b")?.textContent || "") }));
     const datas = marcos.map(m => m.d).filter(Boolean);
+    // period under the name: first milestone to the last one done
+    const feitos = marcos.filter(m => m.d && m.li.classList.contains("done")).map(m => m.d);
+    const td = tr.querySelector("td.tema");
+    td.innerHTML = '<span class="nm">' + td.innerHTML + "</span>";
+    if (datas.length) {
+      const fim = feitos.length ? feitos[feitos.length - 1] : datas[0];
+      td.insertAdjacentHTML("beforeend", '<span class="dt">' + br(datas[0]) + (fim > datas[0] ? " → " + br(fim) : "") + "</span>");
+    }
     return {
       tr, tl, marcos, ini: datas[0] || "9999", st: tr.dataset.st,
       sum: tl.querySelector(":scope > summary"), sumHtml: tl.querySelector(":scope > summary").innerHTML,
-      nome: tr.querySelector("td.tema"),
+      nome: tr.querySelector("td.tema .nm"),
       et: tr.querySelector("details.et"),
       etNomes: [...tr.querySelectorAll("details.pq > summary a")],
     };
