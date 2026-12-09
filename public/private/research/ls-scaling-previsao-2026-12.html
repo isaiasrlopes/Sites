@@ -216,25 +216,28 @@
   function periodStartIso(base, dates) {
     if (base === "Max") return dates[0];
     var end = parseISO(dates[dates.length - 1]);
-    var start;
+    var first;
     if (base === "YTD") {
-      start = prevWeekday(new Date(Date.UTC(end.getUTCFullYear(), 0, 1)));
+      first = new Date(Date.UTC(end.getUTCFullYear(), 0, 1));
     } else if (base === "MTD") {
-      start = prevWeekday(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1)));
+      first = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
     } else if (base === "ITD") {
-      start = prevWeekday(parseISO("2016-06-08"));
+      first = parseISO("2016-06-08");
     } else if (base === "ITD*" || base === "ITD2") {
-      start = prevWeekday(parseISO("2025-05-30"));
+      first = parseISO("2025-05-30");
     } else if (/^\d+W$/.test(base)) {
-      start = prevWeekday(addDays(end, -7 * parseInt(base, 10)));
+      first = addDays(end, -7 * parseInt(base, 10));
     } else if (/^\d+M$/.test(base)) {
-      start = prevWeekday(addMonths(end, -parseInt(base, 10)));
+      first = addMonths(end, -parseInt(base, 10));
     } else if (/^\d+Y$/.test(base)) {
-      start = prevWeekday(addYears(end, -parseInt(base, 10)));
+      first = addYears(end, -parseInt(base, 10));
     } else {
       return dates[0];
     }
-    return iso(start);
+    var firstIso = iso(first);
+    var prev = null;
+    for (var i = 0; i < dates.length && dates[i] < firstIso; i++) prev = dates[i];
+    return prev !== null ? prev : iso(prevWeekday(first));
   }
 
   function sliceIndex(dates, startIso) {
@@ -9567,25 +9570,28 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==8){
   function periodStartIso(base, dates) {
     if (base === "Max") return dates[0];
     var end = parseISO(dates[dates.length - 1]);
-    var start;
+    var first;
     if (base === "YTD") {
-      start = prevWeekday(new Date(Date.UTC(end.getUTCFullYear(), 0, 1)));
+      first = new Date(Date.UTC(end.getUTCFullYear(), 0, 1));
     } else if (base === "MTD") {
-      start = prevWeekday(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1)));
+      first = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
     } else if (base === "ITD") {
-      start = prevWeekday(parseISO("2016-06-08"));
+      first = parseISO("2016-06-08");
     } else if (base === "ITD*" || base === "ITD2") {
-      start = prevWeekday(parseISO("2025-05-30"));
+      first = parseISO("2025-05-30");
     } else if (/^\d+W$/.test(base)) {
-      start = prevWeekday(addDays(end, -7 * parseInt(base, 10)));
+      first = addDays(end, -7 * parseInt(base, 10));
     } else if (/^\d+M$/.test(base)) {
-      start = prevWeekday(addMonths(end, -parseInt(base, 10)));
+      first = addMonths(end, -parseInt(base, 10));
     } else if (/^\d+Y$/.test(base)) {
-      start = prevWeekday(addYears(end, -parseInt(base, 10)));
+      first = addYears(end, -parseInt(base, 10));
     } else {
       return dates[0];
     }
-    return iso(start);
+    var firstIso = iso(first);
+    var prev = null;
+    for (var i = 0; i < dates.length && dates[i] < firstIso; i++) prev = dates[i];
+    return prev !== null ? prev : iso(prevWeekday(first));
   }
 
   function sliceIndex(dates, startIso) {
