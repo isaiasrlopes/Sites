@@ -12125,8 +12125,10 @@ simples em 6, 9 e 12 meses.</li>
 estimador: vem da correlação do mês seguinte abaixo da de 6 meses, mais quando ela está alta, e ~2 p.p. da montagem (a
 razão L/S escolhida pela própria covariância).</li>
 </ul>
-<p><strong>Leitura:</strong> pela previsão, o candidato é o EWM de 6 meses. Prever melhor não garante Sharpe melhor: se a precisão vira
-retorno ou só estabilidade da vol é a pergunta do relatório <code>mv-ls-scaling-sharpe</code>.</p>
+<p><strong>Leitura:</strong> pela previsão, o EWM de 6 meses é o melhor estimador, com a ressalva de que a vol simples de 6 meses da
+produção já controla bem: a diferença é de 0,02 de QLIKE, e nenhum dos dois tira o viés. Prever melhor não garante
+resultado melhor: se a precisão vira Sharpe ou estabilidade da cota do LS é a pergunta do relatório <code>mv-ls-scaling-sharpe</code>;
+no fundo inteiro, do <code>mv-ls-scaling-fundo</code>.</p>
 </div>
 </div>
 </div>

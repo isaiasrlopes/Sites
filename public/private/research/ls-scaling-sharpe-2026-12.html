@@ -8728,11 +8728,11 @@ a.anchor-link {
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h3 id="proposito"><strong>Propósito</strong></h3>
-<p><strong>Propósito:</strong> o relatório anterior (<code>mv-ls-scaling-previsao</code>) mostrou que nenhum estimador prevê a vol do <code>ls</code>
-melhor que a vol simples de 6 meses: todos subestimam por ~5% e o erro vem da correlação alta voltando para a média, o que
-o teto já corrige. Se a previsão empata, a janela e o estimador ainda podem mudar o resultado pela velocidade com que o
-scaling corta depois de um choque e realavanca depois da calmaria. <strong>A pergunta agora é o Sharpe:</strong> alguma janela ou
-estimador ganha da produção?</p>
+<p><strong>Propósito:</strong> o relatório anterior (<code>mv-ls-scaling-previsao</code>) mostrou que o EWM de 6 meses prevê melhor a vol do mês
+seguinte ao picking (QLIKE 0,179 contra 0,198, t −3,4), mas que nenhum estimador tira o viés de ~3–7%, que vem da
+correlação alta voltando para a média. Prever melhor não garante resultado melhor: a janela e o estimador também mudam a
+velocidade com que o scaling corta depois de um choque e realavanca depois da calmaria. <strong>A pergunta agora é o Sharpe:</strong>
+alguma janela ou estimador ganha da produção?</p>
 <p><strong>As versões</strong> (em todo long-short do <code>factors_params</code> e do <code>ls_params</code>, teto de correlação ligado em todas, com as
 pernas medidas pelo mesmo estimador):</p>
 <ul>
@@ -8752,7 +8752,7 @@ Cotas com custo, desde 2008, em excesso do CDI.</p>
 <li><strong>Drawdown</strong> sobre o CDI.</li>
 <li><strong>Giro.</strong></li>
 </ol>
-<p>Janelas menores que 6 meses ficaram de fora de propósito: o relatório anterior já mostrou que têm mais viés e giram mais.</p>
+<p>Janelas menores que 6 meses ficaram de fora de propósito: têm mais viés e giram mais.</p>
 <p>Estudo: não grava nada e não está no <code>reports_setup</code>.</p>
 </div>
 </div>
@@ -27031,9 +27031,11 @@ quase empata.</li>
 <li><strong>O GARCH realavanca rápido demais</strong> e é o pior dos cinco nas três neutralizações.</li>
 <li><strong>O giro não depende do scaling.</strong></li>
 </ul>
-<p><strong>Leitura:</strong> fica a vol simples de 6 meses. Junto com o relatório anterior (<code>mv-ls-scaling-previsao</code>): a medida não erra
-por causa da janela nem do estimador, e trocar um ou outro não melhora o resultado; o excesso de vol que existia vinha da
-correlação alta, e o teto já o corrige.</p>
+<p><strong>Leitura:</strong> fica a vol simples de 6 meses. O EWM de 6 meses confirma a aderência que o relatório anterior mostrou na
+previsão (menos dias acima de 15% e cauda da vol menor nas três neutralizações), com uma ressalva: o drawdown é mais
+insistente. A diferença de Sharpe é toda de 2008–2009 (no <code>vol</code>, 0,70 contra 0,93; desde 2010, 1,63 nas duas), mas os
+outros episódios também aprofundam um pouco (média dos 5 piores drawdowns 0,2 a 0,7 p.p. pior): o EWM esquece a crise mais
+rápido e realavanca antes da reversão. No fundo inteiro, a pergunta do relatório seguinte (<code>mv-ls-scaling-fundo</code>).</p>
 </div>
 </div>
 </div>
