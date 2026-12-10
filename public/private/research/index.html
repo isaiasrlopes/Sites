@@ -294,7 +294,7 @@
       </tr>
       <tr data-st="concluida">
         <td class="tema">L&amp;S Size Alignment</td>
-        <td><details class="et"><summary>1 etapa · 2 apêndices · monitoramento</summary>
+        <td><details class="et"><summary>1 etapa · 3 apêndices · monitoramento</summary>
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/size-ls-2026-12">Padronização L&amp;S Size a Factors</a></summary>
               <ul class="perg">
@@ -311,7 +311,12 @@
                 <li>Um conservador, sempre no menor nível (ou na menor perna) entre o padrão e a pernas 1a teto, ganha?</li>
                 <li>E o padrão com freio na cota do LS, contra a referência 100×100 sem gestão de risco?</li>
               </ul></details></li>
-            <li><details class="pq"><summary><a href="/research/size-sinal-2026-12">Apêndice 2: Sinal Cota x Pernas</a></summary>
+            <li><details class="pq"><summary><a href="/research/size-freio-2026-12">Apêndice 2: Freio na Cota do LS no Factors</a></summary>
+              <ul class="perg">
+                <li>O ganho do freio na cota vem de dar ao fator uma primeira camada? Em cada fator e LS do Factors, já com o teto de correl, o freio melhora o Sharpe?</li>
+                <li>Ou é específico do size, o fator cíclico em que a casa faz timing?</li>
+              </ul></details></li>
+            <li><details class="pq"><summary><a href="/research/size-sinal-2026-12">Apêndice 3: Sinal Cota x Pernas</a></summary>
               <ul class="perg">
                 <li>O timing do size deveria ler a cota do próprio fator, ou o misto 50/50 do Factors, no lugar da média das tendências de SMLL e IBOV?</li>
                 <li>Decidir o sinal no diário, no semanal ou no fim do mês muda o resultado, no size e no timing Brasil (small, DI 3 anos, câmbio)? Misturar calendários protege?</li>
@@ -354,14 +359,16 @@
             <li class="done"><b>03/12/2026</b> em produção (primeiro pregão depois da troca)</li>
             <li class="done"><b>04/12/2026</b> molde pernas descartado</li>
             <li class="done"><b>10/12/2026</b> conservador (menor nível entre o padrão e as pernas) descartado: o Essencial fica igual</li>
-            <li class="done"><b>10/12/2026</b> padrão com freio na cota do LS melhora o size com timing (t +2,25) e o Essencial (t +1,50); não adotado, vai ser validado no Factors (L&amp;S Legs ρ Risk)</li>
+            <li class="done"><b>10/12/2026</b> padrão com freio na cota do LS melhora o size com timing (t +2,25) e o Essencial (t +1,21)</li>
+            <li class="done"><b>10/12/2026</b> apêndice 2: no Factors o freio só ganha nos fatores de size; exceção do freio para o size (implantação a pedir)</li>
+            <li class="done"><b>10/12/2026</b> apêndice 3 (sinal) refeito sobre o padrão com freio: sinal e calendário ficam</li>
           </ul>
           </details>
         </td>
       </tr>
       <tr data-st="concluida">
         <td class="tema">L&amp;S Legs ρ Risk</td>
-        <td><details class="et"><summary>2 etapas · 2 apêndices · monitoramento</summary>
+        <td><details class="et"><summary>2 etapas · 1 apêndice · monitoramento</summary>
           <ol class="pesq">
             <li><details class="pq"><summary><a href="/research/ls-correlacao-2026-12">Teto de Correlação no Factors</a></summary>
               <ul class="perg">
@@ -382,12 +389,6 @@
                 <li>As pernas como no size antigo (freio e camada 2 na cota, sem neutralizar) ganham da produção?</li>
                 <li>Teto só nas estratégias que juntam fatores?</li>
                 <li>Um conservador, sempre no menor nível entre a produção e as pernas (6 meses e 1 ano), ganha?</li>
-              </ul></details></li>
-            <li><details class="pq"><summary><a href="/research/ls-freio-2026-12">Apêndice 2: Freio na Cota do LS</a></summary>
-              <ul class="perg">
-                <li>No size, o padrão com freio na cota do LS melhorou o Sharpe (t +2,25) e o Essencial (t +1,50). Em cada fator e LS do Factors, já com o teto de correl, o freio na própria cota melhora?</li>
-                <li>O freio derruba a vol abaixo dos 12%: o Sharpe sobe com t relevante, ou o ganho se perde quando o alocador realavanca?</li>
-                <li>Quanto o giro sobe?</li>
               </ul></details></li>
           </ol></div>
           <div class="acomp"><ol class="pesq" start="3">
@@ -432,7 +433,6 @@
             <li class="done"><b>07/12/2026</b> evidência do teto: vol no alvo e drawdown menor nas quatro neutralizações</li>
             <li class="done"><b>10/12/2026</b> conservador nível (6m e 1a) descartado: vol do LS mais estável, Essencial igual</li>
             <li><b>sem data</b> teto só no portfólio; janela de 126 × 260 dias</li>
-            <li class="done"><b>10/12/2026</b> apêndice 2: freio na cota do LS em cada fator, rodado (a partir do size)</li>
           </ul>
           </details>
         </td>
