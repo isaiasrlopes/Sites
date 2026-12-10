@@ -242,14 +242,28 @@
     return out;
   }
 
+  // keeps the first point too: the chart still starts at 1 on the period's start
   function resampleMonth(dates, arr) {
+    return resampleBy(dates, arr, function (iso) {
+      return iso.slice(0, 7);
+    });
+  }
+
+  // weeks end on Friday's (or the week's last) session: key = days since epoch, Monday-based
+  function resampleWeek(dates, arr) {
+    return resampleBy(dates, arr, function (iso) {
+      return Math.floor((Date.parse(iso.slice(0, 10) + "T00:00:00Z") / 86400000 + 3) / 7);
+    });
+  }
+
+  function resampleBy(dates, arr, keyOf) {
     var outD = [];
     var outV = [];
     var i;
     for (i = 0; i < dates.length; i++) {
-      var lastOfMonth =
-        i === dates.length - 1 || dates[i + 1].slice(0, 7) !== dates[i].slice(0, 7);
-      if (lastOfMonth) {
+      var lastOfBucket =
+        i === 0 || i === dates.length - 1 || keyOf(dates[i + 1]) !== keyOf(dates[i]);
+      if (lastOfBucket) {
         outD.push(dates[i]);
         outV.push(arr[i]);
       }
@@ -297,8 +311,9 @@
     return [i0, i1];
   }
 
-  function compute(meta, label, win) {
+  function compute(meta, label, win, freq) {
     var parsed = parseLabel(label);
+    var monthly = parsed.monthly || freq === "M";
     var dates = meta.dates;
     var i0, i1, b;
     if (parsed.base === CUSTOM && win) {
@@ -320,11 +335,11 @@
       if (meta.ret) sliced = rebase(sliced, nd);
       valuesByCol[name] = sliced;
     }
-    if (parsed.monthly) {
+    if (monthly || freq === "W") {
       mDates = null;
       for (c = 0; c < columns.length; c++) {
         name = columns[c];
-        rs = resampleMonth(winDates, valuesByCol[name]);
+        rs = monthly ? resampleMonth(winDates, valuesByCol[name]) : resampleWeek(winDates, valuesByCol[name]);
         if (!mDates) mDates = rs.dates;
         valuesByCol[name] = rs.values;
       }
@@ -375,7 +390,8 @@
     if (gd._fullData) {
       for (j = 0; j < gd._fullData.length; j++) {
         fd = gd._fullData[j];
-        if (fd && fd.name === tr.name) {
+        // by index: with a series selector the same name repeats across groups
+        if (fd && (fd.index === i || (fd.index == null && fd.name === tr.name))) {
           src = fd;
           break;
         }
@@ -755,14 +771,23 @@
     var font = "11px " + ((menus[0] && menus[0].font && menus[0].font.family) || "Open Sans, verdana, arial, sans-serif");
     var maxT = 0;
     var k, j, b, w, head, m, btns;
+    var seriesLabels = {};
     for (k = 0; k < menus.length; k++) {
+      if (menus[k].name !== "libmainSeries") continue;
+      b = menus[k].buttons || [];
+      for (j = 0; j < b.length; j++) seriesLabels[cleanMenuLabel(b[j].label || "")] = 1;
+    }
+    for (k = 0; k < menus.length; k++) {
+      if (menus[k].name === "libmainSeries") continue;
       b = menus[k].buttons || [];
       for (j = 0; j < b.length; j++) maxT = Math.max(maxT, textWidth(cleanMenuLabel(b[j].label || ""), font));
     }
     if (!maxT) return;
     w = Math.ceil(maxT + 2 * TOGGLE_TEXT_PAD + TOGGLE_ARROW_W);
-    head = gd.querySelector(".updatemenu-header");
-    if (head) {
+    // every dropdown header (period, and the series selector when there is one)
+    var heads = gd.querySelectorAll(".updatemenu-header");
+    for (j = 0; j < heads.length; j++) {
+      head = heads[j];
       shrink(head.querySelector("rect"), head.querySelector("text"), w);
       m = /translate\(([-\d.]+)/.exec(head.getAttribute("transform") || "");
       var arrow = head.parentNode && head.parentNode.querySelector(".updatemenu-header-arrow");
@@ -775,6 +800,8 @@
     for (j = 0; j < btns.length; j++) {
       // the open period list is made of .updatemenu-button too: leave it to Plotly
       if (btns[j].closest(".updatemenu-dropdown-button-group")) continue;
+      var bt = btns[j].querySelector("text");
+      if (bt && seriesLabels[cleanMenuLabel(bt.textContent)]) continue;
       shrink(btns[j].querySelector("rect"), btns[j].querySelector("text"), w);
     }
   }
@@ -798,6 +825,7 @@
   }
 
   var MENU_BUTTON_PX = 34;
+  var SERIES_MENU = "libmainSeries";
   var TOGGLE_BUTTON_PX = 24;
   var TOGGLE_GAP_PX = 6;
   var MENU_GAP_PX = 8;
@@ -823,6 +851,8 @@
     var n = 0;
     var k, yk, cur;
     for (k = 1; k < fl.updatemenus.length; k++) {
+      // the series buttons sit above the plot, outside the stack
+      if (fl.updatemenus[k].name === SERIES_MENU) continue;
       yk = Math.max(1.0 - k * step, k === 1 ? 0.55 : 0.3);
       cur = fl.updatemenus[k].y;
       if (cur != null && Math.abs(cur - yk) < 0.004) continue;
@@ -868,6 +898,30 @@
     return null;
   }
 
+  // sharedY: one range over every series of the period (the hidden groups too), like _shared_y_range
+  function sharedRange(valuesByCol, isLog) {
+    var lo = Infinity;
+    var hi = -Infinity;
+    var name, arr, i, v, span;
+    for (name in valuesByCol) {
+      if (!Object.prototype.hasOwnProperty.call(valuesByCol, name)) continue;
+      arr = valuesByCol[name];
+      for (i = 0; i < arr.length; i++) {
+        v = arr[i];
+        if (v == null || v !== v) continue;
+        if (isLog) {
+          if (v <= 0) continue;
+          v = Math.log(v) / Math.LN10;
+        }
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
+    if (lo === Infinity) return null;
+    span = hi - lo || Math.abs(hi) || 1;
+    return [lo - 0.05 * span, hi + 0.05 * span];
+  }
+
   function applyPeriod(gd, label) {
     var Plotly = getPlotly();
     gd = plotEl(gd);
@@ -878,15 +932,15 @@
     var isCustom = parseLabel(label).base === CUSTOM;
     // Custom starts from what is on screen until a window is chosen
     if (isCustom && !gd._libmainCustom) gd._libmainCustom = gd._libmainWin || null;
-    var key = isCustom && gd._libmainCustom
+    var key = (isCustom && gd._libmainCustom
       ? label + "|" + gd._libmainCustom.from + "|" + gd._libmainCustom.to
-      : label;
+      : label) + "|" + (gd._libmainFreq || "D");
     if (key === (gd._libmainPeriodKey || gd._libmainPeriod)) {
       syncCustomBox(gd, meta, label);
       return;
     }
 
-    var computed = compute(meta, label, isCustom ? gd._libmainCustom : null);
+    var computed = compute(meta, label, isCustom ? gd._libmainCustom : null, gd._libmainFreq);
     var columns = meta.columns;
     var n = columns.length;
     var hoverIdx = hoverTraceIndex(gd);
@@ -903,18 +957,23 @@
       traces.push(i);
     }
 
+    // hover by the shown traces' names: with a series selector the columns are group keys
     var visibles = [];
+    var byName = {};
+    var hoverColors = {};
     for (i = 0; i < n; i++) {
       if (gd.data[i] && isHoverSeries(gd.data[i]) && isShownTrace(gd, i)) {
         visibles.push(gd.data[i].name);
+        byName[gd.data[i].name] = computed.valuesByCol[columns[i]];
+        hoverColors[gd.data[i].name] = (gd.data[i].line && gd.data[i].line.color) || meta.colors[columns[i]];
       }
     }
 
     var hoverText = hoverTexts(
       computed.dates,
       visibles,
-      computed.valuesByCol,
-      meta.colors,
+      byName,
+      hoverColors,
       meta.roundTo || 4
     );
 
@@ -949,12 +1008,19 @@
         ? ((gd.layout.yaxis && gd.layout.yaxis.type) || "linear")
         : computed.base === "MTD" ? "linear" : meta.logy ? "log" : "linear",
     };
+    var shared = !meta.yaxisRange && meta.sharedY
+      ? sharedRange(computed.valuesByCol, yRelayout["yaxis.type"] === "log")
+      : null;
     if (meta.yaxisRange) {
       yRelayout["yaxis.range"] = meta.yaxisRange;
+      yRelayout["yaxis.autorange"] = false;
+    } else if (shared) {
+      yRelayout["yaxis.range"] = shared;
       yRelayout["yaxis.autorange"] = false;
     } else {
       yRelayout["yaxis.autorange"] = true;
     }
+    gd._libmainSharedType = yRelayout["yaxis.type"];
     gd._libmainPeriod = label;
     gd._libmainPeriodKey = key;
     var nd = computed.dates.length;
@@ -1177,6 +1243,22 @@
       setCustom(gd, meta, w[0], w[1]);
       return;
     }
+    // frequency menu: same period (or Custom window), resampled in the browser
+    var fq = e && (e["meta.lookbackFreq"] || (e.meta && e.meta.lookbackFreq));
+    if (fq && meta.frequency) {
+      gd._libmainFreq = fq;
+      gd._libmainPeriodKey = null;
+      applyPeriod(gd, gd._libmainPeriod || activePeriodLabel(gd, meta));
+      return;
+    }
+    // sharedY: Log / Linear changes the range's units; recompute it for the period on screen
+    if (meta.sharedY && e && e["yaxis.type"] !== undefined && e["yaxis.type"] !== gd._libmainSharedType) {
+      gd._libmainPeriodKey = null;
+      var cur = gd._libmainPeriod;
+      gd._libmainPeriod = null;
+      applyPeriod(gd, cur);
+      return;
+    }
     onPeriodChange(gd, lookbackLabel(e) || activePeriodLabel(gd, meta));
   }
 
@@ -1195,8 +1277,9 @@
     gd._libmainBound = true;
     gd._libmainMeta = meta;
     gd._libmainPeriod = meta.defaultPeriod || meta.lookbackPeriod;
+    gd._libmainFreq = meta.frequency || "D";
     if (meta.customDates || meta.customDrag) {
-      var c0 = compute(meta, gd._libmainPeriod);
+      var c0 = compute(meta, gd._libmainPeriod, null, gd._libmainFreq);
       var n0 = c0.dates.length;
       if (n0) gd._libmainWin = { from: c0.dates[0], to: c0.dates[n0 - 1] };
     }
@@ -9266,7 +9349,7 @@ a.anchor-link {
 <!-- End of mermaid configuration --></head>
 <body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light">
 <main>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=1e2281bf">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=a5f816c6">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -9277,8 +9360,8 @@ a.anchor-link {
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs jp-mod-noInput" id="cell-id=767ae617">
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noInput" id="cell-id=f3135786">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs jp-mod-noInput" id="cell-id=b1e1c754">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noInput" id="cell-id=95e3b077">
 <div class="jp-Cell-outputWrapper">
 <div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
 </div>
@@ -9286,13 +9369,13 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>antes: 76s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-09
+<pre>antes: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-10
 </pre>
 </div>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noInput" id="cell-id=14881bdc">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noInput" id="cell-id=240c32b3">
 <div class="jp-Cell-outputWrapper">
 <div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
 </div>
@@ -9300,7 +9383,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>depois: 74s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-09
+<pre>depois: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-10
 </pre>
 </div>
 </div>
