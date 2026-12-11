@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timing: Fundamentação do Sinal</title>
+<style>
+html{background:#f5f5f5}
+body{max-width:1200px;margin:40px auto;padding:40px;background:#fff;border-radius:12px;box-shadow:0 0 20px rgba(0,0,0,.08);
+ line-height:1.6;color:#3d3d3b;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+h1{font-size:1.9em;margin:0 0 .2em}
+h2{font-size:1.35em;margin:2.2em 0 .5em;padding-bottom:.25em;border-bottom:2px solid #eee}
+h3{font-size:1.1em;margin:1.6em 0 .4em}
+a{color:#c00}
+.sub{color:#888;margin:0 0 1.5em}
+.menu{list-style:none;padding:0;margin:0}
+.menu li{padding:3px 0}
+.menu b{display:inline-block;min-width:230px}
+.back{font-size:.85em;margin-top:1em}
+.box{border-left:4px solid #FF0000;background:#fafafa;padding:.7em 1.1em;margin:1.1em 0;font-size:1.08em}
+.eq{text-align:center;font-size:1.15em;margin:1em 0;font-family:"Cambria Math",Cambria,Georgia,serif}
+.m{font-family:"Cambria Math",Cambria,Georgia,serif;font-style:italic;white-space:nowrap}
+.m sub{font-size:.68em;font-style:italic}
+table{border-collapse:collapse;margin:.8em 0;font-size:.95em}
+th,td{border-bottom:1px solid #e5e5e5;padding:6px 12px;text-align:left;vertical-align:top}
+th{color:#777;font-weight:600;border-bottom:2px solid #ddd}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.note{color:#777;font-size:.9em}
+@media (max-width:700px){body{margin:0;padding:20px 16px;border-radius:0}.menu b{min-width:0;display:block}table{font-size:.85em}th,td{padding:5px 6px}}
+</style>
+</head>
+<body>
+
+<h1 id="menu">Timing: Fundamentação do Sinal</h1>
+<p class="sub">Etapa 1 · 11/12/2026</p>
+
+<ul class="menu">
+<li><b><a href="#proposito">Propósito</a></b> pergunta e conclusão</li>
+<li><b><a href="#notacao">Notação</a></b> símbolos usados nas contas</li>
+<li><b><a href="#principio">Princípio</a></b> a régua única</li>
+<li><b><a href="#dolar">Ativos em Dólar</a></b> SPX, ouro e bitcoin sobre a T-bill</li>
+<li><b><a href="#reais">Ativos em Reais</a></b> IBOV, small e setoriais sobre o CDI</li>
+<li><b><a href="#futuros">Futuros</a></b> 10 anos, DI e dólar: o rf se cancela</li>
+<li><b><a href="#implementacao">Implementação</a></b> o que o fundo ganha em cada caminho</li>
+<li><b><a href="#premio">Prêmio de Conversibilidade</a></b> cupom cambial menos T-bill no tempo</li>
+<li><b><a href="#lateral">Testes Laterais</a></b> o prêmio como sinal do dólar</li>
+<li><b><a href="#resumo">Resumo</a></b> a régua por ativo</li>
+<li><b><a href="#dados">Dados</a></b> séries e períodos</li>
+</ul>
+
+<h2 id="proposito">Propósito</h2>
+<p>Desde 02/12/2026, o sinal dos ativos dolarizados (SPX, ouro e bitcoin) é calculado sobre a T-bill; o dos ativos brasileiros, sobre o CDI. A pergunta: por que não colocar todos na mesma base de custo de capital, tudo em dólar sobre a T-bill ou tudo em reais sobre o CDI? E o ativo com hedge cambial deveria ser comparado com o CDI, já que o hedge rende o diferencial de juros?</p>
+<p>Conclusão: já é uma régua só. O sinal mede o prêmio de risco do ativo financiado na própria moeda; o custo de trazer esse prêmio para reais (o prêmio de conversibilidade embutido no cupom cambial) é custo de implementação e fica no P&amp;L, não no sinal. Tudo em dólar ou tudo em reais mistura câmbio no sinal de posições que não carregam câmbio. A produção desde 02/12/2026 já segue a régua.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="notacao">Notação</h2>
+<p>Retornos por período.</p>
+<table>
+<tr><th>Símbolo</th><th>O que é</th></tr>
+<tr><td class="m">A<sub>d</sub></td><td>ativo em dólar, com dividendo</td></tr>
+<tr><td class="m">A<sub>r</sub></td><td>ativo em reais</td></tr>
+<tr><td class="m">r*<sub>d</sub></td><td>T-bill</td></tr>
+<tr><td class="m">r*<sub>r</sub></td><td>CDI</td></tr>
+<tr><td class="m">c</td><td>cupom cambial: juro do dólar onshore</td></tr>
+<tr><td class="m">X</td><td>variação do dólar spot (USDBRL)</td></tr>
+<tr><td class="m">F</td><td>retorno de um futuro (já é excesso)</td></tr>
+</table>
+<p>O dólar futuro da B3 carrega <span class="m">r*<sub>r</sub> − c</span> (o forward premium). Se o cupom fosse igual à T-bill, carregaria <span class="m">r*<sub>r</sub> − r*<sub>d</sub></span>, o diferencial de juros puro. Ele fica acima da T-bill pelo risco de internalização do capital: <span class="m">c − r*<sub>d</sub></span> é o prêmio de conversibilidade.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="principio">Princípio</h2>
+<div class="box">sinal = retorno do ativo na moeda dele − juro livre de risco dessa moeda</div>
+<p>É o retorno de uma posição autofinanciada: comprar o ativo tomando dinheiro na moeda em que ele é cotado. É isso que um futuro do ativo paga, e é o prêmio de risco que o timing tenta prever. O sinal responde "o prêmio deste ativo está positivo agora?", não "vale a pena carregar este ativo a partir do Brasil com o custo de hoje".</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="dolar">Ativos em Dólar: <span class="m">r*<sub>d</sub></span>, Preço em Dólar sem Hedge</h2>
+<p>O prêmio é <span class="m">A<sub>d</sub> − r*<sub>d</sub></span>. As alternativas:</p>
+<table>
+<tr><th>Sinal feito com</th><th>Resulta em</th><th>Problema</th></tr>
+<tr><td><span class="m">A<sub>d</sub></span> contra <span class="m">r*<sub>d</sub></span></td><td class="m"><b>A<sub>d</sub> − r*<sub>d</sub></b></td><td>nenhum: é o prêmio</td></tr>
+<tr><td><span class="m">A<sub>d</sub></span> com hedge contra <span class="m">r*<sub>r</sub></span></td><td class="m">(A<sub>d</sub> − r*<sub>d</sub>) − <b>(c − r*<sub>d</sub>)</b></td><td>desconta o risco Brasil</td></tr>
+<tr><td><span class="m">A<sub>d</sub></span> em reais sem hedge contra <span class="m">r*<sub>r</sub></span></td><td class="m">(A<sub>d</sub> − r*<sub>d</sub>) + <b>[X − (r*<sub>r</sub> − r*<sub>d</sub>)]</b></td><td>soma um dólar comprado</td></tr>
+</table>
+<p>Com hedge, o ativo rende em reais <span class="m">A<sub>d</sub> + (r*<sub>r</sub> − c)</span>; contra o CDI sobra <span class="m">A<sub>d</sub> − c</span>. Se <span class="m">c = r*<sub>d</sub></span>, as duas primeiras linhas seriam iguais e o hedge não teria custo; a diferença é só o prêmio de conversibilidade.</p>
+<ul>
+<li><span class="m">(c − r*<sub>d</sub>)</span> é custo de estar no Brasil, não informação sobre o SPX. Empurra o sinal para fora de forma permanente (1 a 2 p.p. a.a.) e dispara em estresse brasileiro (12 p.p. em 2002), acoplando o bloco global ao Brasil.</li>
+<li><span class="m">[X − (r*<sub>r</sub> − r*<sub>d</sub>)]</span> é o retorno de um dólar futuro comprado: momentum de câmbio no sinal de uma posição sem câmbio.</li>
+</ul>
+<p>O hedge existe na posição, não na série do sinal. Ouro e bitcoin seguem a mesma conta, com <span class="m">A<sub>d</sub></span> = XAU ou BTC em dólar.</p>
+<p>A quebra da paridade coberta não é exclusividade do Brasil: desde 2008, mesmo entre moedas fortes, o hedge custa mais que o diferencial de juros (a cross-currency basis; o investidor japonês que faz hedge de Treasury para iene é o caso clássico). Aqui o prêmio é maior e vem do risco de conversibilidade. A régua é a mesma em qualquer país.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="reais">Ativos em Reais: <span class="m">r*<sub>r</sub></span></h2>
+<p>O prêmio é <span class="m">A<sub>r</sub> − r*<sub>r</sub></span>, que é o que o futuro de IBOV paga: prêmio e P&amp;L coincidem, sem custo de conversão. Dolarizar daria:</p>
+<p class="eq">A<sub>r</sub> − X − r*<sub>d</sub> = (A<sub>r</sub> − r*<sub>r</sub>) − [X − (r*<sub>r</sub> − r*<sub>d</sub>)]</p>
+<p>ou seja, soma um dólar futuro vendido ao sinal: a mesma contaminação cambial, com o sinal trocado.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="futuros">Futuros: <span class="m">r*<sub>r</sub></span>, porque Se Cancela</h2>
+<p>Um futuro já é excesso: <span class="m">F</span> = retorno do subjacente − financiamento embutido no preço. As séries são guardadas como <span class="m">F + r*<sub>r</sub></span> (<code>ust10y</code> = <code>ust10yfut</code> + CDI; <code>usdbrlspot</code> = <code>usdbrlfut</code> + CDI). O rf do sinal tem de ser o mesmo que foi somado:</p>
+<p class="eq">(F + r*<sub>r</sub>) − r*<sub>r</sub> = F</p>
+<p>Contra a T-bill, daria <span class="m">F + (r*<sub>r</sub> − r*<sub>d</sub>)</span>: um viés permanente de 6 a 10 p.p. a.a. para ficar comprado. O CDI do 10 anos é contabilidade, não escolha econômica. No 10 anos, <span class="m">F</span> é o Treasury menos o juro em dólar, o prêmio do título em dólar, no mesmo espírito de <span class="m">A<sub>d</sub> − r*<sub>d</sub></span>. No dólar, <span class="m">F</span> inclui o carrego da própria moeda, o que está certo: o carrego é parte do trade de câmbio.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="implementacao">Implementação</h2>
+<p>O fundo carrega o SPX pelo futuro da B3, com o caixa no CDI. Três caminhos, em reais, retorno anualizado composto:</p>
+<table>
+<tr><th>Período</th><th class="n">Ativo com hedge via dólar futuro</th><th class="n">CDI + futuro de SPX da B3</th><th class="n">CDI + (<span class="m">A<sub>d</sub> − r*<sub>d</sub></span>)</th><th class="n">CDI</th></tr>
+<tr><td>03/10/2012 a 30/11/2026</td><td class="n">20,89%</td><td class="n">22,16%</td><td class="n">23,26%</td><td class="n">9,88%</td></tr>
+<tr><td>01/01/2020 a 30/11/2026</td><td class="n">19,75%</td><td class="n">20,85%</td><td class="n">22,31%</td><td class="n">10,13%</td></tr>
+<tr><td>01/01/2021 a 30/11/2026</td><td class="n">20,20%</td><td class="n">21,56%</td><td class="n">22,50%</td><td class="n">11,43%</td></tr>
+<tr><td>01/01/2022 a 30/11/2026</td><td class="n">17,91%</td><td class="n">19,05%</td><td class="n">20,25%</td><td class="n">12,93%</td></tr>
+</table>
+<ul>
+<li>O futuro da B3 rende 1,1 a 1,4 p.p. a.a. acima do hedge via dólar futuro, estável em todos os recortes. O hedge via dólar futuro perde em 12 dos 13 anos cheios (2013 a 2025; só 2020 empata).</li>
+<li>O futuro da B3 fica 0,9 a 1,5 p.p. a.a. abaixo de <span class="m">A<sub>d</sub> − r*<sub>d</sub></span>. Sem o futuro de Chicago, não dá para separar quanto é custo onshore e quanto é o custo normal de qualquer futuro.</li>
+<li>O futuro da B3 não tem exposição cambial: regredido no SPXTR e no dólar, as cargas são 1,01 e 0,005 (R² 0,98).</li>
+<li>Em excesso mensal (média aritmética, out/2012 a nov/2026): <span class="m">(A<sub>d</sub> − r*<sub>d</sub>)</span> − (hedge − CDI) = 1,93 p.p. a.a. (t HAC 9,2); futuro B3 − <span class="m">(A<sub>d</sub> − r*<sub>d</sub>)</span> = −0,88 (t −3,7); futuro B3 − (hedge − CDI) = +1,05 (t 3,8).</li>
+</ul>
+<p><span class="m">A<sub>d</sub> − r*<sub>d</sub></span> é irreplicável para quem se financia em reais: qualquer troca do financiamento em dólar para reais paga o prêmio, onshore pelo cupom ou offshore pelo juro em reais implícito no NDF (a arbitragem amarra os dois).</p>
+<h3>O Espelho: Dólar Comprado</h3>
+<p>Futuro de SPX + CDI + dólar futuro comprado (100% dolarizado) contra o investidor que compra o SPXTR em dólar lá fora, os dois em reais: 23,87% × 22,65% (out/2012 a nov/2026, +1,22 p.p.), 20,78% × 19,78% (2020 em diante, +1,00) e 11,78% × 10,78% (2022 em diante, +1,00). Quem fica comprado em dólar onshore recebe o prêmio de conversibilidade que o hedge paga. É um prêmio de seguro: em controle de capital, o dólar futuro liquida pela PTAX oficial, e o dolarizado onshore acompanha o dólar de dentro, não o de fora.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="premio">Prêmio de Conversibilidade</h2>
+<p><span class="m">c − r*<sub>d</sub></span> implícito no dólar futuro e no spot (média anual, p.p.):</p>
+<table>
+<tr><th>Ano</th><th class="n">p.p.</th><th>Ano</th><th class="n">p.p.</th><th>Ano</th><th class="n">p.p.</th></tr>
+<tr><td>2000</td><td class="n">0,21</td><td>2009</td><td class="n">−0,33</td><td>2018</td><td class="n">1,15</td></tr>
+<tr><td>2001</td><td class="n">0,42</td><td>2010</td><td class="n">1,32</td><td>2019</td><td class="n">0,77</td></tr>
+<tr><td>2002</td><td class="n">12,38</td><td>2011</td><td class="n">2,63</td><td>2020</td><td class="n">0,69</td></tr>
+<tr><td>2003</td><td class="n">3,62</td><td>2012</td><td class="n">0,82</td><td>2021</td><td class="n">0,87</td></tr>
+<tr><td>2004</td><td class="n">−1,32</td><td>2013</td><td class="n">0,90</td><td>2022</td><td class="n">0,84</td></tr>
+<tr><td>2005</td><td class="n">−0,50</td><td>2014</td><td class="n">0,03</td><td>2023</td><td class="n">0,91</td></tr>
+<tr><td>2006</td><td class="n">0,31</td><td>2015</td><td class="n">1,32</td><td>2024</td><td class="n">1,56</td></tr>
+<tr><td>2007</td><td class="n">1,81</td><td>2016</td><td class="n">2,08</td><td>2025</td><td class="n">1,08</td></tr>
+<tr><td>2008</td><td class="n">2,86</td><td>2017</td><td class="n">0,92</td><td>2026</td><td class="n">1,06</td></tr>
+</table>
+<p>Mecanismo: o cupom sobe quando falta dólar à vista onshore (saída de capital, remessas de fim de ano, importador e devedor em dólar comprando). Quem precisa do dólar físico compra spot e vende futuro, o futuro barateia contra o spot e o cupom implícito sobe. Os bancos fazem a ponte com linhas lá fora, mas a arbitragem tem limite (crédito, capital, IOF), por isso o prêmio não some; o Banco Central entra com linhas e swaps quando ele dispara.</p>
+<p>Cupom curto implícito no primeiro vencimento do dólar futuro em 01 a 09/12/2026: 6,7% a 7,3% a.a. (linear 360), com o CDI a 13,65% e a T-bill a 4,06%; dezembro é sazonalmente alto. Contra a curva de cupom da B3 (DCP do TaxaSwap, só o último ano guardado), o nível bate (1 a 2 p.p. acima da T-bill), mas a variação mês a mês não (correlação −0,3): a série implícita serve para o nível, não para a variação.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="lateral">Testes Laterais</h2>
+<p>O prêmio como sinal do dólar futuro: janelas de 10 a 130 dias do portfolio, 2000 a nov/2026, sem subtrair rf. Sharpe por defasagem entre o sinal e a posição:</p>
+<table>
+<tr><th>Sinal</th><th class="n">1 dia</th><th class="n">2 dias</th><th class="n">5 dias</th><th class="n">10 dias</th></tr>
+<tr><td>momentum do dólar</td><td class="n">0,59</td><td class="n">0,60</td><td class="n">0,61</td><td class="n">0,64</td></tr>
+<tr><td>prêmio positivo</td><td class="n">−1,64</td><td class="n">0,25</td><td class="n">0,07</td><td class="n">−0,14</td></tr>
+<tr><td>prêmio subindo</td><td class="n">−1,86</td><td class="n">0,40</td><td class="n">0,29</td><td class="n">−0,10</td></tr>
+</table>
+<p>Com 1 dia, o resultado é artefato: spot e ajuste do futuro fecham em horários diferentes e o descasamento reverte no dia seguinte (autocorrelação −0,46). Sem o artefato, o sinal some e não tem correlação com o momentum. O teste justo exigiria o histórico da curva de cupom da B3; ficou de fora por decisão do gestor.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="resumo">Resumo</h2>
+<table>
+<tr><th>Ativo</th><th>Série do sinal</th><th>rf</th><th>Sinal</th></tr>
+<tr><td>SPX, ouro, bitcoin</td><td>preço em dólar, sem hedge (SPX com dividendo)</td><td>T-bill</td><td class="m"><b>A<sub>d</sub> − r*<sub>d</sub></b></td></tr>
+<tr><td>IBOV, small, setoriais</td><td>índice em reais</td><td>CDI</td><td class="m"><b>A<sub>r</sub> − r*<sub>r</sub></b></td></tr>
+<tr><td>10 anos, DI, dólar</td><td>futuro + CDI</td><td>CDI</td><td class="m"><b>(F + r*<sub>r</sub>) − r*<sub>r</sub> = F</b></td></tr>
+</table>
+<div class="box">Uma régua só: o prêmio do ativo financiado na própria moeda. O custo de trazê-lo para reais fica no P&amp;L.</div>
+<p>Ressalva: no 10 anos o sinal usa o próprio futuro; se o T10 da B3 embutir custo onshore (como o futuro de SPX embute cerca de 1 p.p.), esse pedaço entra no sinal. O efeito é pequeno, e antes de 2006 a série é a de Chicago.</p>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+<h2 id="dados">Dados</h2>
+<ul>
+<li><code>preco_ajustado</code> do ApiHub (rodada de 10/12/2026): <code>spxtr</code> (Yahoo ^SP500TR), <code>spx_hedged</code> (SPXTR + dólar spot − dólar futuro, desde 02/12/2026 a partir do <code>spxtr</code>), <code>spxfut</code> (futuro de SPX da B3, desde 02/10/2012), <code>usdbrl</code>, <code>usdbrlfut</code>, <code>cdi</code>, <code>tbill</code>.</li>
+<li>Prêmio implícito diário: <span class="m">c − r*<sub>d</sub></span> = retorno do dólar futuro − variação do spot + CDI − T-bill; nível anual pela média.</li>
+<li>Curva de cupom: TaxaSwap da B3 (código DCP), dez/2025 a dez/2026, arquivos do ApiB3.</li>
+<li>t das diferenças: HAC (Newey-West), 6 defasagens no mensal.</li>
+</ul>
+<p class="back"><a href="#menu">Voltar ao Menu</a></p>
+
+</body>
+</html>
