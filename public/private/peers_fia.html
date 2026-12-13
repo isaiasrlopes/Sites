@@ -875,6 +875,128 @@
     else setTimeout(clear, 0);
   }
 
+  // Indicators menu (asset_styles {'indicator': True}): a button above the plot opens a list of checkboxes;
+  // a tick shows the line and puts it in the legend, so an indicator never looks like an unselected series.
+  function bindIndicators(gd) {
+    var Plotly = getPlotly();
+    gd = plotEl(gd);
+    if (!Plotly || !gd || gd._libmainIndicators || !gd.parentNode || !gd.data) return;
+    var meta = getMeta(gd);
+    var names = meta && meta.indicators;
+    if (!names || !names.length) return;
+    gd._libmainIndicators = true;
+    var doc = root.document;
+    var box = doc.createElement("div");
+    box.className = "libmain-indicators";
+    box.style.cssText = "position:relative;display:inline-block;margin:0 0 6px 0;font-size:12px;" +
+      "font-family:'Open Sans', verdana, arial, sans-serif;color:#333;z-index:5;";
+    var btn = doc.createElement("button");
+    btn.type = "button";
+    btn.textContent = (meta.indicatorsLabel || "Indicators") + " ▾";
+    btn.style.cssText = "font:inherit;padding:4px 10px;border:1px solid #bbb;border-radius:4px;background:white;" +
+      "color:#333;cursor:pointer;";
+    var panel = doc.createElement("div");
+    panel.style.cssText = "display:none;position:absolute;left:0;top:100%;margin-top:2px;background:white;" +
+      "border:1px solid #ccc;border-radius:4px;padding:6px 10px;box-shadow:0 2px 6px rgba(0,0,0,0.15);" +
+      "white-space:nowrap;";
+    names.forEach(function (name) {
+      var row = doc.createElement("label");
+      row.style.cssText = "display:block;padding:3px 0;cursor:pointer;";
+      var cb = doc.createElement("input");
+      cb.type = "checkbox";
+      cb.style.marginRight = "6px";
+      cb.addEventListener("change", function () {
+        var idx = -1, i;
+        for (i = 0; i < gd.data.length; i++) {
+          if (gd.data[i].name === name && isHoverSeries(gd.data[i])) {
+            idx = i;
+            break;
+          }
+        }
+        if (idx < 0) return;
+        Plotly.restyle(gd, { visible: [cb.checked], showlegend: [cb.checked] }, [idx]);
+      });
+      row.appendChild(cb);
+      row.appendChild(doc.createTextNode(name));
+      panel.appendChild(row);
+    });
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      panel.style.display = panel.style.display === "none" ? "block" : "none";
+    });
+    panel.addEventListener("click", function (e) {
+      e.stopPropagation();
+    });
+    doc.addEventListener("click", function () {
+      panel.style.display = "none";
+    });
+    box.appendChild(btn);
+    box.appendChild(panel);
+    gd.parentNode.insertBefore(box, gd);
+  }
+
+  // Series buttons on the legend's row: Python guesses the room from a full-width figure, but in a
+  // display_row cell or on a phone the legend wraps and runs into them. Measured here, on screen:
+  // when they touch, the buttons go up to a row of their own above the legend.
+  function liftSeriesMenu(gd) {
+    var Plotly = getPlotly();
+    gd = plotEl(gd);
+    if (!Plotly || !gd || gd._libmainLifting) return;
+    var fl = gd._fullLayout;
+    if (!fl || !fl.updatemenus) return;
+    var k, idx = -1;
+    for (k = 0; k < fl.updatemenus.length; k++) {
+      if (fl.updatemenus[k].name === SERIES_MENU && fl.updatemenus[k].type === "buttons") idx = k;
+    }
+    if (idx < 0 || fl.updatemenus[idx].yanchor !== "bottom") return;
+    var leg = gd.querySelector(".legend");
+    if (!leg) return;
+    var lr = leg.getBoundingClientRect();
+    if (!lr.width) return;
+    var labels = {};
+    (fl.updatemenus[idx].buttons || []).forEach(function (b) {
+      labels[cleanMenuLabel(b.label)] = 1;
+    });
+    var btns = gd.querySelectorAll(".updatemenu-button");
+    var top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity, j, t, r;
+    for (j = 0; j < btns.length; j++) {
+      t = btns[j].querySelector("text");
+      if (!t || !labels[cleanMenuLabel(t.textContent)]) continue;
+      r = btns[j].getBoundingClientRect();
+      top = Math.min(top, r.top);
+      bottom = Math.max(bottom, r.bottom);
+      left = Math.min(left, r.left);
+      right = Math.max(right, r.right);
+    }
+    if (left === Infinity) return;
+    var gap = 6;
+    if (right < lr.left - gap || left > lr.right + gap || bottom < lr.top - 2 || top > lr.bottom + 2) return;
+    var h = fl.height || gd.clientHeight || 450;
+    var mt = (fl.margin && fl.margin.t) || 80;
+    var mb = (fl.margin && fl.margin.b) || 40;
+    var plotH = Math.max(h - mt - mb, 160);
+    // room above the plot: the legend (anchored at 1.02) plus one row of buttons
+    var need = Math.ceil(lr.height + 0.02 * plotH + (bottom - top) + 2 * gap);
+    var mt2 = Math.max(mt, need);
+    var plotH2 = Math.max(h - mt2 - mb, 160);
+    var upd = { "margin.t": mt2 };
+    upd["updatemenus[" + idx + "].y"] = 1 + (mt2 - 4) / plotH2;
+    upd["updatemenus[" + idx + "].yanchor"] = "top";
+    gd._libmainLifting = true;
+    var ret;
+    try {
+      ret = Plotly.relayout(gd, upd);
+    } catch (e) {
+      gd._libmainLifting = false;
+      return;
+    }
+    function clear() {
+      gd._libmainLifting = false;
+    }
+    if (ret && typeof ret.then === "function") ret.then(clear, clear);
+    else setTimeout(clear, 0);
+  }
+
   function cleanMenuLabel(s) {
     return String(s || "").replace(/[\u2007\u00a0\s]+$/g, "");
   }
@@ -1693,6 +1815,8 @@
           equalizeUpdateMenus(plots[i]);
           stackUpdateMenus(plots[i]);
         }
+        liftSeriesMenu(plots[i]);
+        bindIndicators(plots[i]);
         bindOne(plots[i]);
         paintToggles(plots[i]);
         bindHover(plots[i]);
@@ -1704,6 +1828,8 @@
   function afterPlot(gd) {
     equalizeUpdateMenus(gd);
     stackUpdateMenus(gd);
+    liftSeriesMenu(gd);
+    bindIndicators(gd);
     bindOne(gd);
     paintToggles(gd);
     bindHover(gd);
@@ -1828,6 +1954,8 @@
           equalizeUpdateMenus(ev.target);
           stackUpdateMenus(ev.target);
         }
+        liftSeriesMenu(ev.target);
+        bindIndicators(ev.target);
         bindOne(ev.target);
         paintToggles(ev.target);
         bindHover(ev.target);
