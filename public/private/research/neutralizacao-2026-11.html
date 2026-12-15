@@ -8623,6 +8623,7 @@ a.anchor-link {
 <li><strong><a href="#ls-timing">LS Timing Only por Motor</a></strong> — discricionário × agnóstico × timing, por neutralização</li>
 <li><strong><a href="#sensibilidades">Sensibilidades</a></strong> — cada método não notional por medida (base, q, cq) e janela (42 dias, m, m3), com a cauda do net</li>
 <li><strong><a href="#conclusao">Conclusão</a></strong> — o que o estudo ensinou e a decisão</li>
+<li><strong><a href="#apendice-beta-lambda">Apêndice: o beta_lambda passo a passo</a></strong> — exemplo com 5 ações de cada lado e o teto do k</li>
 </ul>
 </div>
 </div>
@@ -94072,6 +94073,125 @@ if(window.LibMainPlot&&window.LibMainPlot.bindHoverAll){window.LibMainPlot.bindH
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p><a href="#menu">Voltar ao Menu</a></p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=apendice-beta-lambda">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="apendice-beta-lambda"><strong>Apêndice: o beta_lambda passo a passo</strong></h3>
+<p>O <code>beta_lambda</code> é notional neutral: o mesmo dinheiro comprado e vendido (100% de cada lado). O que ele muda é a distribuição desse dinheiro dentro de cada lado: no comprado, mais dinheiro nas ações de beta alto; no vendido, mais nas de beta baixo, até os dois lados terem o mesmo beta. As ações e os lados são os que os fatores escolheram; só muda quanto cada uma pesa. O exemplo abaixo tem 5 ações de cada lado, com o comprado de beta médio 0,8 e o vendido de 1,2. A conta é a de <code>beta_lambda_weighted</code> (<code>Factors/longshort/framework/general/weighting.py</code>), com o <code>Beta_6m</code> de cada ação.</p>
+
+<p><strong>Fase 0: ponto de partida (peso igual, 20% cada)</strong></p>
+<table>
+<thead><tr><th>lado</th><th>ação</th><th>beta</th><th>peso</th></tr></thead>
+<tbody>
+<tr><td>comprado</td><td>A</td><td>0,4</td><td>20%</td></tr>
+<tr><td>comprado</td><td>B</td><td>0,6</td><td>20%</td></tr>
+<tr><td>comprado</td><td>C</td><td>0,8</td><td>20%</td></tr>
+<tr><td>comprado</td><td>D</td><td>1,0</td><td>20%</td></tr>
+<tr><td>comprado</td><td>E</td><td>1,2</td><td>20%</td></tr>
+<tr><td>vendido</td><td>V</td><td>0,8</td><td>20%</td></tr>
+<tr><td>vendido</td><td>W</td><td>1,0</td><td>20%</td></tr>
+<tr><td>vendido</td><td>X</td><td>1,2</td><td>20%</td></tr>
+<tr><td>vendido</td><td>Y</td><td>1,4</td><td>20%</td></tr>
+<tr><td>vendido</td><td>Z</td><td>1,6</td><td>20%</td></tr>
+</tbody>
+</table>
+<ul>
+<li>β comprado = 0,2 × (0,4 + 0,6 + 0,8 + 1,0 + 1,2) = 0,2 × 4,0 = <strong>0,8</strong></li>
+<li>β vendido = 0,2 × (0,8 + 1,0 + 1,2 + 1,4 + 1,6) = 0,2 × 6,0 = <strong>1,2</strong></li>
+</ul>
+<p>O L&amp;S fica vendido em <strong>−0,4</strong> de beta.</p>
+
+<p><strong>Fase 1: a nota</strong></p>
+<p>nota = (posição − 0,5) ÷ n − 0,5, com n = 5. A posição é a ordem do beta dentro do lado, do menor para o maior.</p>
+<table>
+<thead><tr><th>posição</th><th>conta</th><th>nota</th></tr></thead>
+<tbody>
+<tr><td>1ª (mais leve)</td><td>(1 − 0,5) ÷ 5 − 0,5 = 0,1 − 0,5</td><td><strong>−0,4</strong></td></tr>
+<tr><td>2ª</td><td>(2 − 0,5) ÷ 5 − 0,5 = 0,3 − 0,5</td><td><strong>−0,2</strong></td></tr>
+<tr><td>3ª</td><td>(3 − 0,5) ÷ 5 − 0,5 = 0,5 − 0,5</td><td><strong>0</strong></td></tr>
+<tr><td>4ª</td><td>(4 − 0,5) ÷ 5 − 0,5 = 0,7 − 0,5</td><td><strong>+0,2</strong></td></tr>
+<tr><td>5ª (mais pesada)</td><td>(5 − 0,5) ÷ 5 − 0,5 = 0,9 − 0,5</td><td><strong>+0,4</strong></td></tr>
+</tbody>
+</table>
+<p>Comprado: A −0,4, B −0,2, C 0, D +0,2, E +0,4. Vendido: V −0,4, W −0,2, X 0, Y +0,2, Z +0,4. As notas de cada lado somam zero. A faixa de −0,5 a +0,5 é dividida em 5 fatias iguais, e cada ação recebe o centro da sua fatia (a primeira vai de −0,5 a −0,3, centro −0,4). Com mais ações, a nota da ponta se aproxima de ±0,5 (com 50 ações, ±0,49).</p>
+
+<p><strong>Fase 2: os pesos em função do k</strong></p>
+<p>O k é a força da inclinação, ainda desconhecida. No comprado, peso ∝ 1 + k × nota; no vendido, peso ∝ 1 − k × nota. O símbolo ∝ quer dizer "proporcional a": esse número é uma pontuação, e o peso é a pontuação dividida pela soma das pontuações do lado.</p>
+<table>
+<thead><tr><th>lado</th><th>ação</th><th>nota</th><th>pontuação</th><th>peso (÷ 5)</th></tr></thead>
+<tbody>
+<tr><td>comprado</td><td>A</td><td>−0,4</td><td>1 + k × (−0,4) = 1 − 0,4k</td><td>0,20 − 0,08k</td></tr>
+<tr><td>comprado</td><td>B</td><td>−0,2</td><td>1 + k × (−0,2) = 1 − 0,2k</td><td>0,20 − 0,04k</td></tr>
+<tr><td>comprado</td><td>C</td><td>0</td><td>1</td><td>0,20</td></tr>
+<tr><td>comprado</td><td>D</td><td>+0,2</td><td>1 + k × 0,2 = 1 + 0,2k</td><td>0,20 + 0,04k</td></tr>
+<tr><td>comprado</td><td>E</td><td>+0,4</td><td>1 + k × 0,4 = 1 + 0,4k</td><td>0,20 + 0,08k</td></tr>
+<tr><td>vendido</td><td>V</td><td>−0,4</td><td>1 − k × (−0,4) = 1 + 0,4k</td><td>0,20 + 0,08k</td></tr>
+<tr><td>vendido</td><td>W</td><td>−0,2</td><td>1 − k × (−0,2) = 1 + 0,2k</td><td>0,20 + 0,04k</td></tr>
+<tr><td>vendido</td><td>X</td><td>0</td><td>1</td><td>0,20</td></tr>
+<tr><td>vendido</td><td>Y</td><td>+0,2</td><td>1 − k × 0,2 = 1 − 0,2k</td><td>0,20 − 0,04k</td></tr>
+<tr><td>vendido</td><td>Z</td><td>+0,4</td><td>1 − k × 0,4 = 1 − 0,4k</td><td>0,20 − 0,08k</td></tr>
+</tbody>
+</table>
+<p>A soma das pontuações de cada lado é (1 − 0,4k) + (1 − 0,2k) + 1 + (1 + 0,2k) + (1 + 0,4k) = 5 + (−0,4 − 0,2 + 0 + 0,2 + 0,4)k = <strong>5</strong>, o número de ações, qualquer que seja o k: cada ação começa com 1, e o k só tira de umas e põe nas outras, porque as notas somam zero. Com k = 0, é o peso igual.</p>
+
+<p><strong>Fase 3: o beta de cada lado em função do k</strong></p>
+<p>β comprado = (0,20 − 0,08k) × 0,4 + (0,20 − 0,04k) × 0,6 + 0,20 × 0,8 + (0,20 + 0,04k) × 1,0 + (0,20 + 0,08k) × 1,2<br>
+= (0,08 − 0,032k) + (0,12 − 0,024k) + 0,16 + (0,20 + 0,040k) + (0,24 + 0,096k)<br>
+= (0,08 + 0,12 + 0,16 + 0,20 + 0,24) + (−0,032 − 0,024 + 0,040 + 0,096)k = <strong>0,8 + 0,08k</strong></p>
+<p>β vendido = (0,20 + 0,08k) × 0,8 + (0,20 + 0,04k) × 1,0 + 0,20 × 1,2 + (0,20 − 0,04k) × 1,4 + (0,20 − 0,08k) × 1,6<br>
+= (0,16 + 0,064k) + (0,20 + 0,040k) + 0,24 + (0,28 − 0,056k) + (0,32 − 0,128k)<br>
+= (0,16 + 0,20 + 0,24 + 0,28 + 0,32) + (0,064 + 0,040 − 0,056 − 0,128)k = <strong>1,2 − 0,08k</strong></p>
+<p>O código chega ao mesmo 0,08 pelo atalho da média de nota × beta de cada lado: no comprado, (−0,4 × 0,4 − 0,2 × 0,6 + 0 × 0,8 + 0,2 × 1,0 + 0,4 × 1,2) ÷ 5 = 0,40 ÷ 5 = 0,08; no vendido, (−0,4 × 0,8 − 0,2 × 1,0 + 0 × 1,2 + 0,2 × 1,4 + 0,4 × 1,6) ÷ 5 = 0,40 ÷ 5 = 0,08.</p>
+
+<p><strong>Fase 4: achar o k</strong></p>
+<p>0,8 + 0,08k = 1,2 − 0,08k → 0,16k = 0,40 → k = <strong>2,5</strong>. No código, k = diferença ÷ inclinação: diferença = 1,2 − 0,8 = 0,40; inclinação = 0,08 + 0,08 = 0,16. O k é limitado a [−2, 2], então o código usa <strong>k = 2</strong>. Há ainda uma segunda trava: se a inclinação deixar menos de 10 nomes efetivos (1 ÷ soma dos pesos ao quadrado) num lado, o k é reduzido aos poucos. Ela fica de fora do exemplo, porque com 5 ações zeraria o k; numa perna com dezenas de ações, quase não age.</p>
+
+<p><strong>Fase 5: os pesos finais (k = 2)</strong></p>
+<table>
+<thead><tr><th>lado</th><th>ação</th><th>pontuação</th><th>peso</th></tr></thead>
+<tbody>
+<tr><td>comprado</td><td>A</td><td>1 − 0,4 × 2 = 0,2</td><td>0,2 ÷ 5 = <strong>4%</strong></td></tr>
+<tr><td>comprado</td><td>B</td><td>1 − 0,2 × 2 = 0,6</td><td>0,6 ÷ 5 = <strong>12%</strong></td></tr>
+<tr><td>comprado</td><td>C</td><td>1</td><td>1 ÷ 5 = <strong>20%</strong></td></tr>
+<tr><td>comprado</td><td>D</td><td>1 + 0,2 × 2 = 1,4</td><td>1,4 ÷ 5 = <strong>28%</strong></td></tr>
+<tr><td>comprado</td><td>E</td><td>1 + 0,4 × 2 = 1,8</td><td>1,8 ÷ 5 = <strong>36%</strong></td></tr>
+<tr><td>vendido</td><td>V</td><td>1 + 0,4 × 2 = 1,8</td><td>1,8 ÷ 5 = <strong>36%</strong></td></tr>
+<tr><td>vendido</td><td>W</td><td>1 + 0,2 × 2 = 1,4</td><td>1,4 ÷ 5 = <strong>28%</strong></td></tr>
+<tr><td>vendido</td><td>X</td><td>1</td><td>1 ÷ 5 = <strong>20%</strong></td></tr>
+<tr><td>vendido</td><td>Y</td><td>1 − 0,2 × 2 = 0,6</td><td>0,6 ÷ 5 = <strong>12%</strong></td></tr>
+<tr><td>vendido</td><td>Z</td><td>1 − 0,4 × 2 = 0,2</td><td>0,2 ÷ 5 = <strong>4%</strong></td></tr>
+</tbody>
+</table>
+<p>Cada lado soma 4 + 12 + 20 + 28 + 36 = 100%.</p>
+
+<p><strong>Fase 6: conferência</strong></p>
+<ul>
+<li>β comprado = 0,04 × 0,4 + 0,12 × 0,6 + 0,20 × 0,8 + 0,28 × 1,0 + 0,36 × 1,2 = 0,016 + 0,072 + 0,160 + 0,280 + 0,432 = <strong>0,96</strong> (pela reta: 0,8 + 0,08 × 2)</li>
+<li>β vendido = 0,36 × 0,8 + 0,28 × 1,0 + 0,20 × 1,2 + 0,12 × 1,4 + 0,04 × 1,6 = 0,288 + 0,280 + 0,240 + 0,168 + 0,064 = <strong>1,04</strong> (pela reta: 1,2 − 0,08 × 2)</li>
+</ul>
+<p>Beta do L&amp;S = 0,96 − 1,04 = <strong>−0,08</strong>. Partiu de −0,40 e corrigiu 80% do desequilíbrio; os 20% restantes ficaram porque o teto cortou o k de 2,5 para 2. É daí que vem o "levemente vendido" do <code>beta_lambda</code>.</p>
+<p>A correção depende de quanto os betas variam dentro de cada lado, não só da diferença entre os lados. Com a mesma diferença (0,8 contra 1,2) e betas menos espalhados (comprado de 0,6 a 1,0, vendido de 1,0 a 1,4), a inclinação cai para 0,04 + 0,04 = 0,08, o k necessário sobe para 5, o teto corta para 2 e sobra −0,24 (0,88 contra 1,12). Se todas as ações de um lado têm beta parecido, inclinar o dinheiro entre elas quase não muda o beta do lado.</p>
+
+<p><strong>Ressalva: por que o teto do k é 2</strong></p>
+<p>O 2 não é arbitrário: é a inclinação máxima sem excluir nenhuma ação. Com a nota da ponta perto de ±0,5 (perna com muitas ações):</p>
+<table>
+<thead><tr><th>k</th><th>pontuação da ação mais leve do comprado (nota ≈ −0,5)</th><th>peso dela</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>1</td><td>igual às outras</td></tr>
+<tr><td>1</td><td>1 − 1 × 0,5 = 0,5</td><td>metade</td></tr>
+<tr><td>2</td><td>1 − 2 × 0,5 = 0</td><td>quase zero</td></tr>
+<tr><td>3</td><td>1 − 3 × 0,5 = −0,5 → cortado para 0</td><td>fora da carteira</td></tr>
+</tbody>
+</table>
+<p>No limite, cada ação pesa entre quase 0 e 2 vezes o peso igual. Acima de 2: (1) ações escolhidas pelos fatores sairiam da carteira, e o <code>beta_lambda</code> passaria a desfazer a seleção dos fatores (algo mais perto do <code>beta_ds</code>); (2) as pontuações cortadas em zero quebram a reta da Fase 3, e o atalho k = diferença ÷ inclinação deixa de valer. O custo do teto é o do exemplo: quando a diferença de beta entre os lados é grande e os betas variam pouco dentro de cada lado, sobra beta vendido. A escolha é não forçar o beta zero se, para isso, fosse preciso jogar fora ações que os fatores escolheram. No exemplo de 5 ações a nota da ponta é ±0,4, por isso com k = 2 a ação mais leve fica com 4%, e não com zero. Não foi medido com que frequência o teto é atingido na carteira real.</p>
 <p><a href="#menu">Voltar ao Menu</a></p>
 </div>
 </div>
