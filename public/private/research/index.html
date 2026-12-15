@@ -17,7 +17,7 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--line); padding: 8px 10px; }
   td { vertical-align: top; border-bottom: 1px solid var(--line); padding: 14px 10px; }
-  td.tema { font-weight: 600; }
+  td.tema { font-weight: 600; color: var(--accent); }
   td.tema .dt { display: block; margin-top: 3px; font-weight: 400; font-size: 12px; color: #a3a39e; }
   col.c-tema { width: 22%; } col.c-pesq { width: 28%; } col.c-dec { width: 31%; } col.c-time { width: 19%; }
   ol.pesq { margin: 0; padding-left: 18px; }
@@ -34,6 +34,7 @@
   details.pq[open] summary::after { transform: rotate(90deg); }
   a { color: var(--accent); font-weight: 600; text-decoration: none; }
   a:hover { text-decoration: underline; }
+  td a { color: var(--ink); }
   p.dec-lead { margin: 0 0 4px; }
   p.dec-h { margin: 12px 0 4px; font-size: 12px; font-weight: 700; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; }
   ul.dec { margin: 0; padding-left: 18px; }
@@ -148,7 +149,7 @@
                 <li>A pesquisa em slides, para o time: do L&amp;S clássico à decisão</li>
               </ul></details></li>
           </ol></div>
-          <div class="acomp"><ol class="pesq" start="4">
+          <div class="acomp"><ol class="pesq apx">
             <li><details class="pq"><summary><a href="/research/ls-neutralizacao">Monitoramento Live</a></summary>
               <ul class="perg">
                 <li>vol, mvol, mqvol</li>
@@ -252,7 +253,7 @@
                 <li>Desligar o freio na mediana é exigente demais? E no p60 ou no p70?</li>
               </ul></details></li>
           </ol></div>
-          <div class="acomp"><ol class="pesq" start="7">
+          <div class="acomp"><ol class="pesq apx">
             <li><details class="pq"><summary><a href="/research/ajuste-vol">Monitoramento Live</a></summary>
               <ul class="perg">
                 <li>produção (com o hedge de consenso)</li>
@@ -328,7 +329,7 @@
                 <li>Decidir o sinal no diário, no semanal ou no fim do mês muda o resultado, no size e no timing Brasil (small, DI 3 anos, câmbio)? Misturar calendários protege?</li>
               </ul></details></li>
           </ol></div>
-          <div class="acomp"><ol class="pesq" start="2">
+          <div class="acomp"><ol class="pesq apx">
             <li><details class="pq"><summary><a href="/research/size-ls">Monitoramento Live</a></summary>
               <ul class="perg">
                 <li>antes: freio por perna, 12% × 1,6</li>
@@ -397,7 +398,7 @@
                 <li>Um conservador, sempre no menor nível entre a produção e as pernas (6 meses e 1 ano), ganha?</li>
               </ul></details></li>
           </ol></div>
-          <div class="acomp"><ol class="pesq" start="3">
+          <div class="acomp"><ol class="pesq apx">
             <li><details class="pq"><summary><a href="/research/ls-teto">Monitoramento Live</a></summary>
               <ul class="perg">
                 <li>LS e LO do fundo × modelo <code>sem_teto</code> do Factors: a produção com o teto desligado, nada mais diferente</li>
