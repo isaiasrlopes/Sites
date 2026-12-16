@@ -270,7 +270,15 @@
     return { dates: outD, values: outV };
   }
 
-  function hoverTexts(dates, visibles, valuesByCol, colors, ndigits) {
+  // meta.pct: the line is a quota rebased at 1, shown as the return since the start (1.7432 -> +74.3%)
+  // plain: no "+" on positive values (the Y axis); the hover keeps it
+  function pctText(v, decimals, plain) {
+    var p = (v - 1) * 100;
+    var s = Math.abs(p) < Math.pow(10, -decimals) / 2 ? 0 : p;
+    return (s > 0 && !plain ? "+" : "") + s.toFixed(decimals) + "%";
+  }
+
+  function hoverTexts(dates, visibles, valuesByCol, colors, ndigits, pct) {
     var texts = new Array(dates.length);
     var i, c, r;
     for (i = 0; i < dates.length; i++) {
@@ -292,7 +300,7 @@
             ";'>" +
             rows[r][0] +
             ": " +
-            Number(rows[r][1]).toFixed(ndigits) +
+            (pct ? pctText(Number(rows[r][1]), 1) : Number(rows[r][1]).toFixed(ndigits)) +
             "</span>"
         );
       }
@@ -531,7 +539,7 @@
       if (tr.line && tr.line.color) colors[name] = tr.line.color;
     }
 
-    texts = hoverTexts(dates, visibles, valuesByCol, colors, nd);
+    texts = hoverTexts(dates, visibles, valuesByCol, colors, nd, pctOn(gd, meta));
     prev = hover.text;
     if (prev && prev.length === texts.length) {
       same = true;
@@ -851,6 +859,7 @@
     if (!Plotly || !gd || gd._libmainStacking) return;
     var fl = gd._fullLayout || gd.layout;
     if (!fl || !fl.updatemenus || fl.updatemenus.length < 2) return;
+    if (gd._libmainRow) return;
     var x0 = fl.updatemenus[0].x;
     if (x0 == null || x0 < 0.8) return;
     var h = fl.height || gd.clientHeight || 450;
@@ -931,7 +940,8 @@
     var meta = getMeta(gd);
     var names = (meta && meta.indicators) || [];
     var sel = meta && meta.seriesSelect;
-    if (!names.length && !sel) return;
+    var row = !!(meta && meta.menuRow && meta.libmainLookback);
+    if (!names.length && !sel && !row) return;
     gd._libmainIndicators = true;
     var ticked = {};
     gd._libmainTicked = ticked;
@@ -1021,21 +1031,271 @@
       panel.style.display = "none";
     });
     if (names.length) {
-      box.appendChild(btn);
-      box.appendChild(panel);
+      var wrap = doc.createElement("span");
+      wrap.className = "libmain-indicators-wrap";
+      wrap.style.cssText = "position:relative;display:inline-block;";
+      wrap.appendChild(btn);
+      wrap.appendChild(panel);
+      box.appendChild(wrap);
     }
-    if (sel) seriesSelect(gd, meta, box, names.length > 0);
+    if (sel) seriesSelect(gd, meta, box, names.length > 0 && !row);
+    if (row) {
+      // menu_row: one wrapping HTML row (Indicadores, series, period, frequency, Log, Grid) instead of the
+      // Plotly menus on the right
+      box.style.display = "flex";
+      box.style.flexWrap = "wrap";
+      box.style.alignItems = "stretch";
+      box.style.gap = "6px";
+      box.style.fontSize = "11px";
+      menuRow(gd, meta, box);
+    }
     gd.parentNode.insertBefore(box, gd);
-    var selEl = box.querySelector("select.libmain-series-select"), btnEl = box.querySelector("button");
-    if (selEl && btnEl && btnEl.offsetHeight) {
-      // native selects differ in height by browser: match the button beside it
-      selEl.style.boxSizing = "border-box";
-      selEl.style.height = btnEl.offsetHeight + "px";
+    var btnEl = box.querySelector(".libmain-indicators-wrap button") || box.querySelector("button");
+    if (btnEl && btnEl.offsetHeight) {
+      // native selects differ in height by browser: match the button beside them
+      box.querySelectorAll("select").forEach(function (selEl) {
+        selEl.style.boxSizing = "border-box";
+        selEl.style.height = btnEl.offsetHeight + "px";
+      });
     }
     gd._libmainIndicatorsBox = box;
     // ticks change the legend's rows: place the button again after every redraw
-    if (typeof gd.on === "function") gd.on("plotly_afterplot", function () { placeIndicators(gd); });
+    if (typeof gd.on === "function") gd.on("plotly_afterplot", function () { placeIndicators(gd); syncMenuRow(gd); });
     placeIndicators(gd);
+  }
+
+  var ROW_CTRL_CSS = "font:inherit;padding:3px 6px;border:1px solid #bbb;border-radius:4px;background:white;" +
+    "color:#333;cursor:pointer;vertical-align:top;";
+
+  var BAR_PERIODS = ["6M", "1Y", "3Y", "5Y", "10Y"];
+
+  // what the row shows for each period / frequency (the keys stay the internal ones); meta.periodLabels wins
+  var ROW_LABELS = {
+    pt: {
+      "1W": "1S", MTD: "M\u00eas", YTD: "Ano", "1Y": "1A", "3Y": "3A", "5Y": "5A", "10Y": "10A",
+      Max: "M\u00e1x", ITD: "In\u00edcio", "ITD*": "In\u00edcio*", Custom: "Livre", More: "Mais",
+      Daily: "Di\u00e1rio", Weekly: "Semanal", Monthly: "Mensal",
+    },
+    en: { ITD: "Inception", "ITD*": "Inception*" },
+  };
+
+  function rowText(meta, key) {
+    var own = (meta && meta.periodLabels) || {};
+    if (own[key] != null) return String(own[key]);
+    var t = ROW_LABELS[(meta && meta.lang) === "pt" ? "pt" : "en"];
+    return t[key] != null ? t[key] : key;
+  }
+
+  // a button sized to its own label; the list it opens is as wide as its longest item
+  function rowDropdown(items, onPick) {
+    var doc = root.document;
+    var wrap = doc.createElement("span");
+    wrap.className = "libmain-dropdown";
+    wrap.style.cssText = "position:relative;display:inline-flex;";
+    var btn = doc.createElement("button");
+    btn.type = "button";
+    btn.style.cssText = ROW_CTRL_CSS + "padding:3px 8px;white-space:nowrap;";
+    var panel = doc.createElement("div");
+    panel.style.cssText = "display:none;position:absolute;left:0;top:100%;margin-top:2px;background:white;z-index:6;" +
+      "border:1px solid #ccc;border-radius:4px;padding:4px 0;box-shadow:0 2px 6px rgba(0,0,0,0.15);white-space:nowrap;";
+    var rows = {};
+    items.forEach(function (it) {
+      var r = doc.createElement("div");
+      r.textContent = it.label;
+      r.style.cssText = "padding:5px 14px;cursor:pointer;";
+      if (it.note) {
+        // a small grey line under the item (series_notes): read before picking, also on a phone
+        var n = doc.createElement("div");
+        n.textContent = it.note;
+        n.style.cssText = "font-size:10px;color:#888;font-style:italic;white-space:normal;width:230px;" +
+          "margin-top:1px;font-weight:400;";
+        r.appendChild(n);
+      }
+      r.addEventListener("mouseenter", function () { r.style.background = "#f2f2f2"; });
+      r.addEventListener("mouseleave", function () { r.style.background = ""; });
+      r.addEventListener("click", function (e) {
+        e.stopPropagation();
+        panel.style.display = "none";
+        onPick(it.value);
+      });
+      rows[it.value] = r;
+      panel.appendChild(r);
+    });
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      panel.style.display = panel.style.display === "none" ? "block" : "none";
+    });
+    doc.addEventListener("click", function () { panel.style.display = "none"; });
+    wrap.appendChild(btn);
+    wrap.appendChild(panel);
+    var api = {
+      el: wrap, btn: btn, panel: panel, value: null,
+      // text: what the button shows (the value, or a neutral label when the bar holds the choice)
+      set: function (v, text) {
+        api.value = v;
+        btn.textContent = text + " \u25be";
+        Object.keys(rows).forEach(function (k) { rows[k].style.fontWeight = k === v ? "600" : "400"; });
+      },
+    };
+    return api;
+  }
+
+  // 6M 1Y 3Y 5Y in one bordered bar, the chosen one underlined; the dropdown at its end has every period
+  function periodBar(periods, onPick, accent, text) {
+    var doc = root.document;
+    var bar = doc.createElement("span");
+    bar.className = "libmain-period-bar";
+    bar.style.cssText = "display:inline-flex;align-items:stretch;border:1px solid #bbb;border-radius:4px;background:white;";
+    var keys = BAR_PERIODS.filter(function (p) { return periods.indexOf(p) >= 0; });
+    var btns = {};
+    keys.forEach(function (p) {
+      var b = doc.createElement("button");
+      b.type = "button";
+      b.textContent = text(p);
+      b.style.cssText = "font:inherit;color:#333;background:transparent;border:0;cursor:pointer;padding:3px 7px 1px;" +
+        "border-bottom:2px solid transparent;";
+      b.addEventListener("mouseenter", function () { b.style.background = "#f2f2f2"; });
+      b.addEventListener("mouseleave", function () { b.style.background = "transparent"; });
+      b.addEventListener("click", function () { onPick(p); });
+      btns[p] = b;
+      bar.appendChild(b);
+    });
+    var dd = rowDropdown(periods.map(function (p) { return { value: p, label: text(p) }; }), onPick);
+    dd.btn.style.border = "0";
+    dd.btn.style.borderLeft = keys.length ? "1px solid #ddd" : "0";
+    dd.btn.style.borderRadius = "0";
+    dd.btn.style.background = "transparent";
+    dd.btn.style.borderBottom = "2px solid transparent";
+    dd.btn.style.paddingBottom = "1px";
+    bar.appendChild(dd.el);
+    var api = {
+      el: bar, dropdown: dd, buttons: btns, value: null,
+      set: function (v) {
+        api.value = v;
+        var inBar = keys.indexOf(v) >= 0;
+        keys.forEach(function (p) {
+          btns[p].style.borderBottomColor = p === v ? accent : "transparent";
+          btns[p].style.fontWeight = p === v ? "600" : "400";
+        });
+        dd.set(v, inBar ? text("More") : text(v));
+        dd.btn.style.borderBottomColor = inBar ? "transparent" : accent;
+        dd.btn.style.fontWeight = inBar ? "400" : "600";
+      },
+    };
+    return api;
+  }
+
+  // index of the Plotly menu holding a button that passes the test (the menus stay, hidden: their
+  // "active" keeps the state the rest of this file reads)
+  function menuIndexWhere(gd, test) {
+    var menus = (gd._fullLayout || gd.layout || {}).updatemenus || [];
+    for (var m = 0; m < menus.length; m++) {
+      var bs = menus[m].buttons || [];
+      for (var b = 0; b < bs.length; b++) if (test(bs[b])) return m;
+    }
+    return -1;
+  }
+
+  function buttonIndex(gd, m, test) {
+    var bs = (((gd._fullLayout || gd.layout || {}).updatemenus || [])[m] || {}).buttons || [];
+    for (var b = 0; b < bs.length; b++) if (test(bs[b])) return b;
+    return -1;
+  }
+
+  function freqOf(btn) {
+    var a = btn && btn.args && btn.args[0];
+    return a && a["meta.lookbackFreq"];
+  }
+
+  function menuRow(gd, meta, box) {
+    var doc = root.document, ctl = {};
+    var mk = function (tag) {
+      var el = doc.createElement(tag);
+      el.style.cssText = ROW_CTRL_CSS;
+      box.appendChild(el);
+      return el;
+    };
+    var relay = function (upd) {
+      var Plotly = getPlotly();
+      if (Plotly) Plotly.relayout(gd, upd);
+    };
+    // period: a bar with the usual periods, the rest (and Custom) in a dropdown at its end;
+    // each pick sends the same update a click on the Plotly menu does
+    var pick = function (lab) {
+      var upd = { "meta.lookbackPeriod": lab };
+      var m = periodMenuIndex(gd, meta);
+      var b = m < 0 ? -1 : buttonIndex(gd, m, function (bt) { return cleanMenuLabel(bt.label) === lab; });
+      if (b >= 0) upd["updatemenus[" + m + "].active"] = b;
+      relay(upd);
+    };
+    // accent: plot_custom(accent=...), e.g. the house red; a neutral blue-grey otherwise
+    ctl.period = periodBar(meta.periods || [], pick, meta.accent || TOGGLE_ON_STROKE, function (k) {
+      return rowText(meta, k);
+    });
+    ctl.period.set(meta.defaultPeriod || meta.lookbackPeriod);
+    box.appendChild(ctl.period.el);
+    // frequency
+    var fm = meta.frequency ? menuIndexWhere(gd, freqOf) : -1;
+    if (fm >= 0) {
+      var fs = mk("select");
+      fs.className = "libmain-freq-select";
+      ((gd._fullLayout || gd.layout).updatemenus[fm].buttons || []).forEach(function (bt) {
+        var o = doc.createElement("option");
+        o.value = freqOf(bt);
+        o.textContent = rowText(meta, cleanMenuLabel(bt.label));
+        fs.appendChild(o);
+      });
+      fs.value = meta.frequency;
+      fs.addEventListener("change", function () {
+        var upd = { "meta.lookbackFreq": fs.value };
+        upd["updatemenus[" + fm + "].active"] = buttonIndex(gd, fm, function (bt) { return freqOf(bt) === fs.value; });
+        relay(upd);
+      });
+      ctl.freq = fs;
+    }
+    // Log / Grid: on and off, painted from the axis
+    if (meta.toggles) {
+      ctl.log = mk("button");
+      ctl.log.type = "button";
+      ctl.log.textContent = "Log";
+      ctl.log.addEventListener("click", function () {
+        var fl = gd._fullLayout || {};
+        relay({ "yaxis.type": fl.yaxis && fl.yaxis.type === "log" ? "linear" : "log" });
+      });
+      ctl.grid = mk("button");
+      ctl.grid.type = "button";
+      ctl.grid.textContent = "Grid";
+      ctl.grid.addEventListener("click", function () {
+        var on = !!((gd._fullLayout || {}).yaxis || {}).showgrid;
+        relay({ "xaxis.showgrid": !on, "yaxis.showgrid": !on });
+      });
+      [ctl.log, ctl.grid].forEach(function (b) { b.style.padding = "3px 9px"; });
+    }
+    // the row's own controls go first: period, frequency, Log, Grid, then Indicadores and the series
+    [ctl.grid, ctl.log, ctl.freq, ctl.period && ctl.period.el].forEach(function (el) {
+      if (el) box.insertBefore(el, box.firstChild);
+    });
+    gd._libmainRow = ctl;
+    syncMenuRow(gd);
+  }
+
+  // after every draw: the row shows the state (a drag picks Custom, Log may come from Python) and the
+  // Plotly menus stay out of sight
+  function syncMenuRow(gd) {
+    var ctl = gd && gd._libmainRow;
+    if (!ctl) return;
+    var layer = gd.querySelector(".menulayer");
+    if (layer && layer.style.display !== "none") layer.style.display = "none";
+    var fl = gd._fullLayout || {};
+    if (gd._libmainPeriod && ctl.period.value !== gd._libmainPeriod) ctl.period.set(gd._libmainPeriod);
+    if (ctl.freq && gd._libmainFreq && ctl.freq.value !== gd._libmainFreq) ctl.freq.value = gd._libmainFreq;
+    var paint = function (b, on) {
+      if (!b) return;
+      b.style.background = on ? TOGGLE_ON_FILL : "white";
+      b.style.borderColor = on ? TOGGLE_ON_STROKE : "#bbb";
+    };
+    paint(ctl.log, fl.yaxis && fl.yaxis.type === "log");
+    paint(ctl.grid, fl.yaxis && fl.yaxis.showgrid);
   }
 
   // plot_custom(dict, series_menu="select"): a select next to the Indicators button picks the group of lines,
@@ -1060,7 +1320,19 @@
       applyGroup(gd);
     });
     box.appendChild(s);
-    if (sel.notes && Object.keys(sel.notes).length) {
+    if (meta.menuRow && meta.libmainLookback) {
+      s.style.display = "none";
+      var notes = sel.notes || {};
+      var dd = rowDropdown(sel.groups.map(function (g) { return { value: g, label: g, note: notes[g] }; }), function (v) {
+        s.value = v;
+        s.dispatchEvent(new Event("change"));
+      });
+      dd.set(sel.default, sel.default);
+      s.addEventListener("change", function () { dd.set(s.value, s.value); });
+      box.appendChild(dd.el);
+    }
+    // in the row the notes are in the list already: no line under the plot
+    if (sel.notes && Object.keys(sel.notes).length && !meta.menuRow) {
       var note = doc.createElement("p");
       note.className = "libmain-series-note";
       note.style.cssText = "font-size:11px;font-style:italic;color:#777;margin:4px 0 12px 0;" +
@@ -1077,15 +1349,18 @@
     var meta = getMeta(gd);
     if (!Plotly || !meta || !meta.traceGroups) return;
     var ind = meta.indicators || [], ticked = gd._libmainTicked || {}, g = gd._libmainGroup;
-    var vis = [], idx = [], i, nm, on;
+    var hid = meta.hiddenSeries || [];
+    var vis = [], leg = [], idx = [], i, nm, on;
     for (i = 0; i < meta.traceGroups.length; i++) {
       if (!gd.data[i]) continue;
       nm = gd.data[i].name;
       on = meta.traceGroups[i] === g && (ind.indexOf(nm) < 0 || !!ticked[nm]);
-      vis.push(on);
+      // a hidden series keeps its legend entry but starts unselected in every group
+      vis.push(on && hid.indexOf(nm) >= 0 ? "legendonly" : on);
+      leg.push(on);
       idx.push(i);
     }
-    Plotly.restyle(gd, { visible: vis, showlegend: vis }, idx);
+    Plotly.restyle(gd, { visible: vis, showlegend: leg }, idx);
     if (gd._libmainNote) gd._libmainNote.textContent = (meta.seriesSelect.notes || {})[g] || "";
     if (meta.libmainLookback) {
       gd._libmainPeriodKey = null;
@@ -1269,7 +1544,8 @@
       visibles,
       byName,
       hoverColors,
-      meta.roundTo || 4
+      meta.roundTo || 4,
+      pctOn(gd, meta)
     );
 
     xs.push(computed.dates);
@@ -1562,6 +1838,53 @@
     applyPeriod(gd, label);
   }
 
+  // a screen shorter than the chart (a phone on its side): the chart shrinks to the screen's height, so the
+  // X axis shows without scrolling; back to its own height when the screen grows again
+  function fitHeight(gd) {
+    var Plotly = getPlotly();
+    if (!Plotly || !gd || !gd.layout || gd._libmainFitting) return;
+    if (!gd._libmainH0) gd._libmainH0 = gd.layout.height || (gd._fullLayout && gd._fullLayout.height);
+    var h0 = gd._libmainH0, vh = root.innerHeight;
+    if (!h0 || !vh) return;
+    var want = vh < h0 + 20 ? Math.max(240, vh - 20) : h0;
+    var cur = gd.layout.height || h0;
+    // the phone's address bar moves innerHeight by a few dozen px while scrolling: ignore small changes
+    if (Math.abs(want - cur) < 40 && !(want === h0 && cur !== h0)) return;
+    if (want === cur) return;
+    gd._libmainFitting = true;
+    var done = function () { gd._libmainFitting = false; };
+    var ret = Plotly.relayout(gd, { height: want });
+    if (ret && typeof ret.then === "function") ret.then(done, done);
+    else done();
+  }
+
+  function bindFitHeight() {
+    if (root.__libmainFitBound || !root.addEventListener) return;
+    root.__libmainFitBound = true;
+    var t = null;
+    var all = function () {
+      clearTimeout(t);
+      t = setTimeout(function () {
+        var plots = root.document.querySelectorAll(".js-plotly-plot");
+        for (var i = 0; i < plots.length; i++) if (plots[i]._libmainBound) fitHeight(plots[i]);
+      }, 150);
+    };
+    root.addEventListener("resize", all);
+    root.addEventListener("orientationchange", all);
+  }
+
+  // meta.maxWidth (published pages): the chart fills the page up to that width, and redraws at it
+  function capWidth(gd, meta) {
+    if (!meta.maxWidth || gd.style.maxWidth) return;
+    gd.style.maxWidth = meta.maxWidth + "px";
+    var Plotly = getPlotly();
+    if (gd.offsetWidth < (gd._fullLayout && gd._fullLayout.width || 0) && Plotly && Plotly.Plots) {
+      try {
+        Plotly.Plots.resize(gd);
+      } catch (e) {}
+    }
+  }
+
   function bindOne(gd) {
     gd = plotEl(gd);
     if (!gd || gd._libmainBound) return;
@@ -1571,6 +1894,10 @@
 
     gd._libmainBound = true;
     gd._libmainMeta = meta;
+    capWidth(gd, meta);
+    ensurePtLocale(gd);
+    bindFitHeight();
+    fitHeight(gd);
     gd._libmainPeriod = meta.defaultPeriod || meta.lookbackPeriod;
     gd._libmainFreq = meta.frequency || "D";
     if (meta.customDates || meta.customDrag) {
@@ -1988,6 +2315,7 @@
           equalizeUpdateMenus(plots[i]);
           stackUpdateMenus(plots[i]);
         }
+        bindPctTicks(plots[i]);
         liftSeriesMenu(plots[i]);
         bindIndicators(plots[i]);
         bindOne(plots[i]);
@@ -1998,7 +2326,106 @@
     }
   }
 
+  // meta.pct: Plotly lays the ticks out on the quota (1.1, 1.2... or 1, 2, 5 in log); only their text changes,
+  // after every draw, with as many decimals as the tick step needs
+  // meta.pct on, unless a click on the Y labels switched the chart back to the ratio (1.74)
+  function pctOn(gd, meta) {
+    return !!(meta && meta.pct && !(gd && gd._libmainRatio));
+  }
+
+  function pctTicks(gd) {
+    gd = plotEl(gd);
+    if (!gd || !gd.querySelectorAll) return;
+    var meta = getMeta(gd);
+    if (!meta || !meta.pct) return;
+    placePctSwitch(gd);
+    // the number comes from data-unformatted, the label Plotly wrote (also on a log axis: 1, 2, 5)
+    var els = gd.querySelectorAll(".yaxislayer-above .ytick text");
+    if (!pctOn(gd, meta)) {
+      for (var r = 0; r < els.length; r++) {
+        var raw = els[r].getAttribute("data-unformatted");
+        if (raw != null && els[r].textContent !== raw) els[r].textContent = raw;
+      }
+      return;
+    }
+    var vals = [];
+    var items = [];
+    var i, v;
+    for (i = 0; i < els.length; i++) {
+      v = parseFloat(String(els[i].getAttribute("data-unformatted") || "").replace(/−/g, "-"));
+      if (v !== v) continue;
+      items.push([els[i], v]);
+      vals.push(v);
+    }
+    if (!items.length) return;
+    vals.sort(function (a, b) { return a - b; });
+    var step = Infinity;
+    for (i = 1; i < vals.length; i++) if (vals[i] - vals[i - 1] > 1e-12) step = Math.min(step, vals[i] - vals[i - 1]);
+    var dec = step === Infinity ? 0 : Math.max(0, Math.min(2, Math.ceil(-Math.log10(step * 100) - 1e-9)));
+    for (i = 0; i < items.length; i++) {
+      var txt = pctText(items[i][1], dec, true);
+      if (items[i][0].textContent !== txt) items[i][0].textContent = txt;
+    }
+  }
+
+  // a transparent box over the Y labels: a click (or tap) switches between return (+74%) and ratio (1.74)
+  function placePctSwitch(gd) {
+    var fl = gd._fullLayout, sz = fl && fl._size;
+    if (!sz) return;
+    var box = gd._libmainPctSwitch;
+    if (!box || !box.isConnected) {
+      box = root.document.createElement("div");
+      box.className = "libmain-pct-switch";
+      box.title = "Return / Ratio";
+      box.style.cssText = "position:absolute;z-index:4;cursor:pointer;background:transparent;";
+      var flip = function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        gd._libmainRatio = !gd._libmainRatio;
+        pctTicks(gd);
+        syncHover(gd);
+      };
+      box.addEventListener("click", flip);
+      // touch: the chart's own touch handlers may swallow the click, so a tap flips on touchend
+      // (preventDefault stops a second flip); a finger that moved was scrolling the page: no flip
+      var t0 = null;
+      box.addEventListener("touchstart", function (e) {
+        e.stopPropagation();
+        var t = e.touches && e.touches[0];
+        t0 = t ? { x: t.clientX, y: t.clientY } : null;
+      }, { passive: true });
+      box.addEventListener("touchmove", function (e) {
+        var t = e.touches && e.touches[0];
+        if (t0 && t && Math.abs(t.clientX - t0.x) + Math.abs(t.clientY - t0.y) > 10) t0 = null;
+      }, { passive: true });
+      box.addEventListener("touchend", function (e) {
+        if (t0) flip(e);
+        t0 = null;
+      }, { passive: false });
+      if (root.getComputedStyle && root.getComputedStyle(gd).position === "static") gd.style.position = "relative";
+      gd.appendChild(box);
+      gd._libmainPctSwitch = box;
+    }
+    box.style.left = "0px";
+    box.style.top = sz.t + "px";
+    box.style.width = Math.max(sz.l, 24) + "px";
+    box.style.height = sz.h + "px";
+  }
+
+  function bindPctTicks(gd) {
+    gd = plotEl(gd);
+    if (!gd) return;
+    var meta = getMeta(gd);
+    if (!meta || !meta.pct) return;
+    if (!gd._libmainPctTicks && typeof gd.on === "function") {
+      gd._libmainPctTicks = true;
+      gd.on("plotly_afterplot", function () { pctTicks(gd); });
+    }
+    pctTicks(gd);
+  }
+
   function afterPlot(gd) {
+    bindPctTicks(gd);
     equalizeUpdateMenus(gd);
     stackUpdateMenus(gd);
     liftSeriesMenu(gd);
@@ -2009,10 +2436,54 @@
     bindTouch(gd);
   }
 
+  // plot_custom(lang='pt') asks for locale pt-BR in the config: month names on the date axis in Portuguese
+  function registerPtLocale(Plotly) {
+    if (!Plotly || !Plotly.register || Plotly._libmainPtLocale) return;
+    Plotly._libmainPtLocale = true;
+    try {
+      Plotly.register({
+        moduleType: "locale",
+        name: "pt-BR",
+        dictionary: {},
+        format: {
+          days: ["Domingo", "Segunda", "Ter\u00e7a", "Quarta", "Quinta", "Sexta", "S\u00e1bado"],
+          shortDays: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "S\u00e1b"],
+          months: ["Janeiro", "Fevereiro", "Mar\u00e7o", "Abril", "Maio", "Junho", "Julho", "Agosto",
+            "Setembro", "Outubro", "Novembro", "Dezembro"],
+          shortMonths: ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
+          date: "%d/%m/%Y",
+          decimal: ".",
+          thousands: ",",
+        },
+      });
+    } catch (e) {}
+  }
+
+  // the Plotly that drew the chart may be require.js's, not window.Plotly: register pt-BR there too and redraw
+  // the chart once, so the first axis comes out in Portuguese
+  function ensurePtLocale(gd) {
+    if (!gd || gd._libmainPtDone || !gd._context || gd._context.locale !== "pt-BR") return;
+    gd._libmainPtDone = true;
+    var redraw = function (P) {
+      if (!P || P._libmainPtLocale) return;
+      registerPtLocale(P);
+      try {
+        if (P.redraw) P.redraw(gd);
+      } catch (e) {}
+    };
+    redraw(getPlotly());
+    if (typeof root.require === "function") {
+      try {
+        root.require(["plotly"], redraw);
+      } catch (e) {}
+    }
+  }
+
   function patchPlotly(Plotly) {
     if (!Plotly) return Plotly;
     root.Plotly = Plotly;
     root._Plotly = Plotly;
+    registerPtLocale(Plotly);
 
     if (!Plotly._libmainPatched) {
       var origNewPlot = Plotly.newPlot;
@@ -2127,6 +2598,7 @@
           equalizeUpdateMenus(ev.target);
           stackUpdateMenus(ev.target);
         }
+        bindPctTicks(ev.target);
         liftSeriesMenu(ev.target);
         bindIndicators(ev.target);
         placeIndicators(ev.target);
@@ -9660,10 +10132,10 @@ a.anchor-link {
 <h1 id="menu"><strong>FoF Allocation: Universo</strong></h1>
 <ul>
 <li><strong><a href="#proposito">Propósito</a></strong> — por que filtrar e o que sobra</li>
-<li><strong><a href="#funil">Do Cadastro ao Universo</a></strong> — de ~10 mil cotas a ~250 fundos</li>
+<li><strong><a href="#funil">Do Cadastro ao Universo</a></strong> — de ~10 mil cotas a ~120 multimercados</li>
 <li><strong><a href="#filtros">O Que Cada Filtro Tira</a></strong> — natureza, base, risco e correlação</li>
-<li><strong><a href="#especial">O Que os Filtros Têm de Especial</a></strong> — uma cota por estratégia e histerese</li>
-<li><strong><a href="#elegiveis">Elegíveis por Ano</a></strong> — quantos fundos sobram desde 2006</li>
+<li><strong><a href="#especial">O Que os Filtros Têm de Especial</a></strong> — uma cota por estratégia, correlação e histerese</li>
+<li><strong><a href="#elegiveis">Elegíveis por Ano</a></strong> — quantos fundos sobram desde 2006, com o complemento beta</li>
 <li><strong><a href="#dados">Dados</a></strong></li>
 </ul>
 </div>
@@ -9681,10 +10153,12 @@ a.anchor-link {
 por estratégia, abertos, com tamanho e histórico, e que não sejam um índice disfarçado. A base de fundos tem milhares
 de cotas, e a maior parte não é isso: feeders e espelhos do mesmo master, fundos exclusivos, FoFs, previdência,
 crédito, passivos, temáticos e multimercados que no fundo são bolsa ou dólar.</p>
-<p>Esta etapa mostra o que o filtro do Funds faz e quantos fundos sobram ao longo do tempo. Dois universos, filtrados
-separados e alocados juntos na etapa seguinte:</p>
+<p>Esta etapa mostra o que o filtro do Funds faz e quantos fundos sobram ao longo do tempo. A carteira é só de FIM;
+o LO é filtrado à parte, como carteira separada contra o IBOV:</p>
 <ul>
 <li><strong>FIM:</strong> multimercados (e fundos da classe ações que não são long only nem long bias, como os de L&amp;S);</li>
+<li><strong>Complemento beta:</strong> os fundos que passam em todos os filtros do FIM menos em algum de correlação. Ficam fora
+da carteira, porque beta se compra direto no ETF, mas são guardados para testar se o pool de beta ajuda;</li>
 <li><strong>LO:</strong> fundos de ações long only.</li>
 </ul>
 <p><a href="#menu">Voltar ao Menu</a></p>
@@ -9719,7 +10193,7 @@ separados e alocados juntos na etapa seguinte:</p>
 <li><strong>Estrutura:</strong> só as abertas a investidor, ativas e com cota diária, sem exclusivo, FoF, espelho, capital
 protegido, crédito privado e subclasse;</li>
 <li><strong>Uma por estratégia:</strong> o main feeder de cada master (a cota que representa a estratégia);</li>
-<li><strong>FIM e LO:</strong> os que passam no filtro de cada universo (<code>IsTradable</code>).</li>
+<li><strong>FIM e LO:</strong> os que passam no filtro de cada universo (<code>IsTradable</code>); o complemento beta é o <code>IsBeta</code>.</li>
 </ul>
 <p><a href="#menu">Voltar ao Menu</a></p>
 </div>
@@ -9741,34 +10215,34 @@ protegido, crédito privado e subclasse;</li>
 <tr style="border-bottom: 1px solid #999; background-color: white;">
 <th style="text-align: left; padding: 10px 10px; font-size: 14px; 
                                background-color: white; color: inherit;">Data</th>
-<th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Cotas com preço</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Estrutura</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Uma por estratégia</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM ∪ LO</th>
+<th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Cotas com preço</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Estrutura</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Uma por estratégia</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Complemento beta</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO</th>
 </tr>
 </thead>
 <tbody>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">27/12/2006</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1056</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">250</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">171</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">25</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">20</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">44</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1056</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">250</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">171</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">20</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">11</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">20</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2010</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">2270</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">554</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">351</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">37</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">61</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">97</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">2270</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">553</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">351</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">34</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">8</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">60</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2015</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">5562</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1083</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">666</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">174</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">5562</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1082</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">666</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">82</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">13</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">85</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2020</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">9632</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1536</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">796</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">97</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">107</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">204</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">9632</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1535</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">796</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">35</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">105</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2025</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">10348</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1688</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1181</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">118</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">247</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">10348</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1685</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1180</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">122</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">34</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">110</td>
 </tr>
 </tbody>
 </table>
@@ -9786,16 +10260,18 @@ protegido, crédito privado e subclasse;</li>
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h3 id="filtros"><strong>O Que Cada Filtro Tira</strong></h3>
 <p>Quantos fundos cada grupo de filtros tira, contando todo fundo que esteve no universo em algum momento desde 2006
-(rodada de produção de 14/12/2026). A entrada já é uma cota por estratégia. As regras:</p>
+(rodada de produção de 16/12/2026). A entrada já é uma cota por estratégia. As regras:</p>
 <ul>
 <li><strong>Classe Anbima:</strong> FIM, multimercado ou ações, sem os passivos; LO, ações;</li>
 <li><strong>Natureza:</strong> sai FoF, passivo e índice, temático, previdência, private equity, especiais (agro, distressed,
-imobiliário, infra), crédito, cripto, long bias e dolarizado; no FIM também o long only; no LO, global e L&amp;S;</li>
+imobiliário, infra), crédito (pelo nome e por uma lista de crédito privado), cripto, long bias e dolarizado; no
+FIM também o long only e o global; no LO, global e L&amp;S;</li>
 <li><strong>Base:</strong> cotistas (FIM ≥ 100, LO ≥ 50); PL, fica quem soma 99% (FIM) ou 98% (LO) do PL das estratégias;</li>
 <li><strong>Risco:</strong> FIM, vol entre 2% e 20% (em 1, 3 e 5 anos); LO, vol ≥ 5% e até 7 p.p. acima da do IBOV;</li>
 <li><strong>Histórico:</strong> 1 ano de cota (FIM);</li>
-<li><strong>Correlação de 1 ano:</strong> FIM, acima de 0,7 com IBOV, juros, dólar, S&amp;P (e acima da com o IBOV), ouro e cripto;
-LO, acima de 0,6 com S&amp;P, ouro e cripto e de 0,7 com dólar.</li>
+<li><strong>Correlação de 1 ano, em retorno semanal:</strong> FIM, acima de 0,7 com IBOV, juros, dólar, S&amp;P (e acima da com o
+IBOV), ouro e cripto; LO, acima de 0,6 com S&amp;P, ouro e cripto e de 0,7 com dólar. Nos ativos em dólar vale a
+maior correlação entre a versão em dólar e a em reais, para pegar o fundo com e sem hedge.</li>
 </ul>
 <p><a href="#menu">Voltar ao Menu</a></p>
 </div>
@@ -9824,27 +10300,27 @@ LO, acima de 0,6 com S&amp;P, ouro e cripto e de 0,7 com dólar.</li>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">Entrada</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1.495</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1.469</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1.495</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">1.468</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">Classe Anbima</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−515</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−987</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−515</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−986</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">Natureza</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−464</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−93</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−477</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−107</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">Base</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−279</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−183</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−271</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−174</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">Risco</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−88</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−93</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−92</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
@@ -9854,12 +10330,12 @@ LO, acima de 0,6 com S&amp;P, ouro e cripto e de 0,7 com dólar.</li>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">Correlação</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−29</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−3</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−32</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">−7</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">Saída</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">120</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">110</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">113</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">102</td>
 </tr>
 </tbody>
 </table>
@@ -9883,16 +10359,21 @@ para os casos conhecidos (185 no FIM, 137 no LO) e a detecção de espelhos entr
 tracking error abaixo de 1% ao ano. Sem isso, a mesma estratégia entraria duas ou três vezes na otimização;</li>
 <li><strong>Tamanho da estratégia, não da cota:</strong> PL e cotistas somados em todas as cotas da estratégia, para um fundo
 grande distribuído em muitas cotas não sair por tamanho;</li>
-<li><strong>Correlação robusta:</strong> a correlação com IBOV, juros, dólar, S&amp;P, ouro e cripto é medida com o retorno
-winsorizado a 1%, para um dia extremo não decidir sozinho; no S&amp;P, só sai quem é mais S&amp;P do que IBOV;</li>
-<li><strong>Histerese:</strong> quem passou no filtro de correlação na data anterior não sai por um ano só acima do corte.
-Em ano de crise (2020) tudo fica correlacionado por alguns meses e o filtro tiraria metade do universo de uma
-vez; com a histerese, o fundo só sai se o problema se repete no ano seguinte. Vale só para a correlação; o resto
-dos filtros é por data;</li>
+<li><strong>Correlação robusta:</strong> a correlação com IBOV, juros, dólar, S&amp;P, ouro e cripto é medida em retorno semanal
+winsorizado a 1%, para um dia extremo ou a defasagem de horário dos fundos globais não decidirem sozinhos; nos
+ativos em dólar, a maior entre a versão em dólar e a em reais; no S&amp;P, só sai quem é mais S&amp;P do que IBOV;</li>
+<li><strong>Histerese em faixa:</strong> o fundo entra com correlação até 0,70 e, uma vez dentro, só sai acima de 0,75, para não
+entrar e sair todo ano por centésimos. Em ano de crise tudo fica correlacionado por alguns meses e o filtro
+tiraria metade do universo de uma vez: quando a correlação mediana do universo com o IBOV ou o S&amp;P sobe 0,15 ou
+mais contra o ano anterior (no FIM, 2016 e 2020), quem já estava não sai naquele ano. Vale só para a correlação;
+o resto dos filtros é por data;</li>
+<li><strong>Complemento beta:</strong> o fundo que passa em tudo menos em algum filtro de correlação é guardado à parte
+(<code>IsBeta</code>), para testar na alocação se o pool de beta ajuda;</li>
 <li><strong>Datas esparsas:</strong> dias com menos da metade das cotas de costume (feriados que a ANBIMA não fecha) saem da base,
 para não virarem retorno zero na correlação e na vol.</li>
 </ul>
-<p>O efeito das correções, contra o filtro anterior (rodadas de produção de 14/12/2026):</p>
+<p>O efeito das correções: o filtro antes de 14/12, a revisão de 14/12 e a de 16/12 (correlação semanal e em
+reais, faixa, ano de crise, global e crédito):</p>
 <p><a href="#menu">Voltar ao Menu</a></p>
 </div>
 </div>
@@ -9906,71 +10387,71 @@ para não virarem retorno zero na correlação e na vol.</li>
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
 <div style="padding: 20px 0px; margin: 0;">
-<h3 style="margin: 0 0 4px 0 !important; padding: 0 !important; line-height: 1.2 !important; font-weight: bold; font-size: 20px;">Elegíveis: filtro anterior × atual</h3>
+<h3 style="margin: 0 0 4px 0 !important; padding: 0 !important; line-height: 1.2 !important; font-weight: bold; font-size: 20px;">Elegíveis: filtro anterior, 14/12 e 16/12</h3>
 <p style="font-style: italic; margin: 0 0 20px 0 !important; padding: 0; line-height: 1.3;">As of November 30, 2026</p>
 <table style="width: 100%; border-collapse: collapse; font-family: Georgia, serif;">
 <thead>
 <tr style="border-bottom: 1px solid #999; background-color: white;">
 <th style="text-align: left; padding: 10px 10px; font-size: 14px; 
                                background-color: white; color: inherit;">Ano</th>
-<th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM anterior</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM atual</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO anterior</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO atual</th>
+<th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM anterior</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM 14/12</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM 16/12</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO anterior</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO 14/12</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO 16/12</th>
 </tr>
 </thead>
 <tbody>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2015</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">75</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">82</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">75</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">82</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">82</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">85</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2016</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">71</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">84</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">79</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">85</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">71</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">84</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">84</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">79</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">85</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">83</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2017</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">47</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">79</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">90</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">47</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">63</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">79</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">90</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2018</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">73</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">83</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">89</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">73</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">81</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">83</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">89</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">84</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2019</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">67</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">91</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">107</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">67</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">76</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">91</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">107</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">104</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2020</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">65</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">97</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">2</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">107</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">65</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">97</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">2</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">107</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">105</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2021</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">114</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">126</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">114</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">114</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">126</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">114</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">114</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">124</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2022</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">121</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">132</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">102</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">120</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">121</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">133</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">118</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">102</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">120</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">114</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2023</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">125</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">111</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">125</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">125</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">124</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">111</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">125</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">121</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2024</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">129</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">137</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">113</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">128</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">129</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">137</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">122</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">113</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">129</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">121</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">2025</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">122</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">94</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">118</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">122</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">129</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">122</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">94</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">118</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">110</td>
 </tr>
 </tbody>
 </table>
@@ -9987,8 +10468,8 @@ para não virarem retorno zero na correlação e na vol.</li>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h3 id="elegiveis"><strong>Elegíveis por Ano</strong></h3>
-<p>Fundos elegíveis em cada data de rebalanceamento: FIM, LO e o universo conjunto da alocação (FIM ∪ LO). Na
-tabela, também a parte do universo conjunto que continua de um ano para o outro.</p>
+<p>Fundos elegíveis em cada data de rebalanceamento: FIM, o complemento beta do FIM e LO. Na tabela, também a parte
+do FIM que continua de um ano para o outro.</p>
 <p><a href="#menu">Voltar ao Menu</a></p>
 </div>
 </div>
@@ -10026,9 +10507,9 @@ tabela, também a parte do universo conjunto que continua de um ano para o outro
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
-<div> <div class="plotly-graph-div" id="5d845a85-483b-4767-8c6d-37d15be824a5" style="height:525px; width:900px;"></div> <script type="text/javascript">                require(["plotly"], function(Plotly) {                    window.PLOTLYENV=window.PLOTLYENV || {};                                    if (document.getElementById("5d845a85-483b-4767-8c6d-37d15be824a5")) {                    Plotly.newPlot(                        "5d845a85-483b-4767-8c6d-37d15be824a5",                        [{"hoverinfo":"skip","line":{"color":"#1f77b4","dash":"solid","width":1.5},"mode":"lines","name":"FIM","showlegend":true,"visible":true,"x":["2006-12-27","2007-12-27","2008-12-29","2009-12-29","2010-12-29","2011-12-28","2012-12-27","2013-12-26","2014-12-29","2015-12-29","2016-12-28","2017-12-27","2018-12-27","2019-12-26","2020-12-29","2021-12-29","2022-12-28","2023-12-27","2024-12-26","2025-12-29"],"y":[25.0,41.0,39.0,35.0,37.0,38.0,49.0,61.0,82.0,87.0,84.0,98.0,98.0,98.0,97.0,126.0,132.0,130.0,137.0,130.0],"type":"scatter"},{"hoverinfo":"skip","line":{"color":"#ff7f0e","dash":"solid","width":1.5},"mode":"lines","name":"LO","showlegend":true,"visible":true,"x":["2006-12-27","2007-12-27","2008-12-29","2009-12-29","2010-12-29","2011-12-28","2012-12-27","2013-12-26","2014-12-29","2015-12-29","2016-12-28","2017-12-27","2018-12-27","2019-12-26","2020-12-29","2021-12-29","2022-12-28","2023-12-27","2024-12-26","2025-12-29"],"y":[20.0,29.0,28.0,45.0,61.0,67.0,73.0,91.0,86.0,87.0,85.0,90.0,89.0,107.0,107.0,130.0,120.0,125.0,128.0,118.0],"type":"scatter"},{"hoverinfo":"skip","line":{"color":"#2ca02c","dash":"solid","width":1.5},"mode":"lines","name":"FIM \u222a LO","showlegend":true,"visible":true,"x":["2006-12-27","2007-12-27","2008-12-29","2009-12-29","2010-12-29","2011-12-28","2012-12-27","2013-12-26","2014-12-29","2015-12-29","2016-12-28","2017-12-27","2018-12-27","2019-12-26","2020-12-29","2021-12-29","2022-12-28","2023-12-27","2024-12-26","2025-12-29"],"y":[44.0,68.0,67.0,80.0,97.0,103.0,120.0,149.0,166.0,174.0,168.0,187.0,187.0,205.0,204.0,255.0,252.0,255.0,265.0,247.0],"type":"scatter"},{"hoverinfo":"text","marker":{"opacity":0,"size":0},"mode":"markers","name":"_hover","showlegend":false,"text":["\u003cb\u003e2006-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 44.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 25.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 20.0000\u003c\u002fspan\u003e","\u003cb\u003e2007-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 68.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 41.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 29.0000\u003c\u002fspan\u003e","\u003cb\u003e2008-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 67.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 39.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 28.0000\u003c\u002fspan\u003e","\u003cb\u003e2009-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 80.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 45.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 35.0000\u003c\u002fspan\u003e","\u003cb\u003e2010-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 97.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 61.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 37.0000\u003c\u002fspan\u003e","\u003cb\u003e2011-12-28\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 103.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 67.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 38.0000\u003c\u002fspan\u003e","\u003cb\u003e2012-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 120.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 73.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 49.0000\u003c\u002fspan\u003e","\u003cb\u003e2013-12-26\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 149.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 91.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 61.0000\u003c\u002fspan\u003e","\u003cb\u003e2014-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 166.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 86.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 82.0000\u003c\u002fspan\u003e","\u003cb\u003e2015-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 174.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 87.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 87.0000\u003c\u002fspan\u003e","\u003cb\u003e2016-12-28\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 168.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 85.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 84.0000\u003c\u002fspan\u003e","\u003cb\u003e2017-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 187.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 98.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 90.0000\u003c\u002fspan\u003e","\u003cb\u003e2018-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 187.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 98.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 89.0000\u003c\u002fspan\u003e","\u003cb\u003e2019-12-26\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 205.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 107.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 98.0000\u003c\u002fspan\u003e","\u003cb\u003e2020-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 204.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 107.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 97.0000\u003c\u002fspan\u003e","\u003cb\u003e2021-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 255.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 130.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 126.0000\u003c\u002fspan\u003e","\u003cb\u003e2022-12-28\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 252.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 132.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 120.0000\u003c\u002fspan\u003e","\u003cb\u003e2023-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 255.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 130.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 125.0000\u003c\u002fspan\u003e","\u003cb\u003e2024-12-26\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 265.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 137.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 128.0000\u003c\u002fspan\u003e","\u003cb\u003e2025-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eFIM \u222a LO: 247.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 130.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eLO: 118.0000\u003c\u002fspan\u003e"],"x":["2006-12-27","2007-12-27","2008-12-29","2009-12-29","2010-12-29","2011-12-28","2012-12-27","2013-12-26","2014-12-29","2015-12-29","2016-12-28","2017-12-27","2018-12-27","2019-12-26","2020-12-29","2021-12-29","2022-12-28","2023-12-27","2024-12-26","2025-12-29"],"y":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"yaxis":"y2","type":"scatter"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmapgl":[{"type":"heatmapgl","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermapbox":[{"type":"scattermapbox","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05},"mapbox":{"style":"light"}}},"margin":{"l":0,"r":16,"t":80,"b":40},"legend":{"orientation":"h","yanchor":"bottom","y":1.02,"xanchor":"left","x":0},"xaxis":{"type":"date","range":["2006-12-27","2025-12-30"],"showgrid":true,"gridcolor":"silver"},"yaxis":{"type":"linear","showgrid":true,"gridcolor":"silver","autorange":true},"yaxis2":{"overlaying":"y","visible":false},"hovermode":"x unified","dragmode":false,"autosize":true,"width":900,"plot_bgcolor":"white","title":{},"uirevision":"keep","meta":{"roundTo":0}},                        {"displayModeBar": false, "scrollZoom": false, "staticPlot": false, "responsive": true}                    ).then(function(){
+<div> <div class="plotly-graph-div" id="6ba39e27-5a7b-43e2-967f-b00f3dde94c8" style="height:525px; width:100%;"></div> <script type="text/javascript">                require(["plotly"], function(Plotly) {                    window.PLOTLYENV=window.PLOTLYENV || {};                                    if (document.getElementById("6ba39e27-5a7b-43e2-967f-b00f3dde94c8")) {                    Plotly.newPlot(                        "6ba39e27-5a7b-43e2-967f-b00f3dde94c8",                        [{"hoverinfo":"skip","line":{"color":"#1f77b4","dash":"solid","width":1.5},"mode":"lines","name":"FIM","showlegend":true,"visible":true,"x":["2006-12-27","2007-12-27","2008-12-29","2009-12-29","2010-12-29","2011-12-28","2012-12-27","2013-12-26","2014-12-29","2015-12-29","2016-12-28","2017-12-27","2018-12-27","2019-12-26","2020-12-29","2021-12-29","2022-12-28","2023-12-27","2024-12-26","2025-12-29"],"y":[20.0,24.0,28.0,34.0,34.0,36.0,43.0,59.0,74.0,82.0,84.0,63.0,81.0,76.0,98.0,114.0,118.0,124.0,122.0,122.0],"type":"scatter"},{"hoverinfo":"skip","line":{"color":"#ff7f0e","dash":"solid","width":1.5},"mode":"lines","name":"Complemento beta","showlegend":true,"visible":true,"x":["2006-12-27","2007-12-27","2008-12-29","2009-12-29","2010-12-29","2011-12-28","2012-12-27","2013-12-26","2014-12-29","2015-12-29","2016-12-28","2017-12-27","2018-12-27","2019-12-26","2020-12-29","2021-12-29","2022-12-28","2023-12-27","2024-12-26","2025-12-29"],"y":[11.0,20.0,12.0,5.0,8.0,8.0,17.0,9.0,13.0,13.0,10.0,48.0,38.0,67.0,35.0,56.0,38.0,30.0,30.0,34.0],"type":"scatter"},{"hoverinfo":"skip","line":{"color":"#2ca02c","dash":"solid","width":1.5},"mode":"lines","name":"LO","showlegend":true,"visible":true,"x":["2006-12-27","2007-12-27","2008-12-29","2009-12-29","2010-12-29","2011-12-28","2012-12-27","2013-12-26","2014-12-29","2015-12-29","2016-12-28","2017-12-27","2018-12-27","2019-12-26","2020-12-29","2021-12-29","2022-12-28","2023-12-27","2024-12-26","2025-12-29"],"y":[20.0,29.0,27.0,44.0,60.0,66.0,72.0,89.0,82.0,85.0,83.0,87.0,84.0,104.0,105.0,124.0,114.0,121.0,121.0,110.0],"type":"scatter"},{"hoverinfo":"text","marker":{"opacity":0,"size":0},"mode":"markers","name":"_hover","showlegend":false,"text":["\u003cb\u003e2006-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 20.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 20.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 11.0000\u003c\u002fspan\u003e","\u003cb\u003e2007-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 29.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 24.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 20.0000\u003c\u002fspan\u003e","\u003cb\u003e2008-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 28.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 27.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 12.0000\u003c\u002fspan\u003e","\u003cb\u003e2009-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 44.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 34.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 5.0000\u003c\u002fspan\u003e","\u003cb\u003e2010-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 60.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 34.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 8.0000\u003c\u002fspan\u003e","\u003cb\u003e2011-12-28\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 66.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 36.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 8.0000\u003c\u002fspan\u003e","\u003cb\u003e2012-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 72.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 43.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 17.0000\u003c\u002fspan\u003e","\u003cb\u003e2013-12-26\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 89.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 59.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 9.0000\u003c\u002fspan\u003e","\u003cb\u003e2014-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 82.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 74.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 13.0000\u003c\u002fspan\u003e","\u003cb\u003e2015-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 85.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 82.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 13.0000\u003c\u002fspan\u003e","\u003cb\u003e2016-12-28\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 84.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 83.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 10.0000\u003c\u002fspan\u003e","\u003cb\u003e2017-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 87.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 63.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 48.0000\u003c\u002fspan\u003e","\u003cb\u003e2018-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 84.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 81.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 38.0000\u003c\u002fspan\u003e","\u003cb\u003e2019-12-26\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 104.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 76.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 67.0000\u003c\u002fspan\u003e","\u003cb\u003e2020-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 105.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 98.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 35.0000\u003c\u002fspan\u003e","\u003cb\u003e2021-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 124.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 114.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 56.0000\u003c\u002fspan\u003e","\u003cb\u003e2022-12-28\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 118.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 114.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 38.0000\u003c\u002fspan\u003e","\u003cb\u003e2023-12-27\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 124.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 121.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 30.0000\u003c\u002fspan\u003e","\u003cb\u003e2024-12-26\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 122.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 121.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 30.0000\u003c\u002fspan\u003e","\u003cb\u003e2025-12-29\u003c\u002fb\u003e\u003cbr\u003e\u003cspan style='color:#1f77b4;'\u003eFIM: 122.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#2ca02c;'\u003eLO: 110.0000\u003c\u002fspan\u003e\u003cbr\u003e\u003cspan style='color:#ff7f0e;'\u003eComplemento beta: 34.0000\u003c\u002fspan\u003e"],"x":["2006-12-27","2007-12-27","2008-12-29","2009-12-29","2010-12-29","2011-12-28","2012-12-27","2013-12-26","2014-12-29","2015-12-29","2016-12-28","2017-12-27","2018-12-27","2019-12-26","2020-12-29","2021-12-29","2022-12-28","2023-12-27","2024-12-26","2025-12-29"],"y":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"yaxis":"y2","type":"scatter"}],                        {"template":{"data":{"histogram2dcontour":[{"type":"histogram2dcontour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"choropleth":[{"type":"choropleth","colorbar":{"outlinewidth":0,"ticks":""}}],"histogram2d":[{"type":"histogram2d","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmap":[{"type":"heatmap","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"heatmapgl":[{"type":"heatmapgl","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"contourcarpet":[{"type":"contourcarpet","colorbar":{"outlinewidth":0,"ticks":""}}],"contour":[{"type":"contour","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"surface":[{"type":"surface","colorbar":{"outlinewidth":0,"ticks":""},"colorscale":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]]}],"mesh3d":[{"type":"mesh3d","colorbar":{"outlinewidth":0,"ticks":""}}],"scatter":[{"fillpattern":{"fillmode":"overlay","size":10,"solidity":0.2},"type":"scatter"}],"parcoords":[{"type":"parcoords","line":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolargl":[{"type":"scatterpolargl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"bar":[{"error_x":{"color":"#2a3f5f"},"error_y":{"color":"#2a3f5f"},"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"bar"}],"scattergeo":[{"type":"scattergeo","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterpolar":[{"type":"scatterpolar","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"histogram":[{"marker":{"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"histogram"}],"scattergl":[{"type":"scattergl","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatter3d":[{"type":"scatter3d","line":{"colorbar":{"outlinewidth":0,"ticks":""}},"marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattermapbox":[{"type":"scattermapbox","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scatterternary":[{"type":"scatterternary","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"scattercarpet":[{"type":"scattercarpet","marker":{"colorbar":{"outlinewidth":0,"ticks":""}}}],"carpet":[{"aaxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"baxis":{"endlinecolor":"#2a3f5f","gridcolor":"white","linecolor":"white","minorgridcolor":"white","startlinecolor":"#2a3f5f"},"type":"carpet"}],"table":[{"cells":{"fill":{"color":"#EBF0F8"},"line":{"color":"white"}},"header":{"fill":{"color":"#C8D4E3"},"line":{"color":"white"}},"type":"table"}],"barpolar":[{"marker":{"line":{"color":"#E5ECF6","width":0.5},"pattern":{"fillmode":"overlay","size":10,"solidity":0.2}},"type":"barpolar"}],"pie":[{"automargin":true,"type":"pie"}]},"layout":{"autotypenumbers":"strict","colorway":["#636efa","#EF553B","#00cc96","#ab63fa","#FFA15A","#19d3f3","#FF6692","#B6E880","#FF97FF","#FECB52"],"font":{"color":"#2a3f5f"},"hovermode":"closest","hoverlabel":{"align":"left"},"paper_bgcolor":"white","plot_bgcolor":"#E5ECF6","polar":{"bgcolor":"#E5ECF6","angularaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"radialaxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"ternary":{"bgcolor":"#E5ECF6","aaxis":{"gridcolor":"white","linecolor":"white","ticks":""},"baxis":{"gridcolor":"white","linecolor":"white","ticks":""},"caxis":{"gridcolor":"white","linecolor":"white","ticks":""}},"coloraxis":{"colorbar":{"outlinewidth":0,"ticks":""}},"colorscale":{"sequential":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"sequentialminus":[[0.0,"#0d0887"],[0.1111111111111111,"#46039f"],[0.2222222222222222,"#7201a8"],[0.3333333333333333,"#9c179e"],[0.4444444444444444,"#bd3786"],[0.5555555555555556,"#d8576b"],[0.6666666666666666,"#ed7953"],[0.7777777777777778,"#fb9f3a"],[0.8888888888888888,"#fdca26"],[1.0,"#f0f921"]],"diverging":[[0,"#8e0152"],[0.1,"#c51b7d"],[0.2,"#de77ae"],[0.3,"#f1b6da"],[0.4,"#fde0ef"],[0.5,"#f7f7f7"],[0.6,"#e6f5d0"],[0.7,"#b8e186"],[0.8,"#7fbc41"],[0.9,"#4d9221"],[1,"#276419"]]},"xaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"yaxis":{"gridcolor":"white","linecolor":"white","ticks":"","title":{"standoff":15},"zerolinecolor":"white","automargin":true,"zerolinewidth":2},"scene":{"xaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"yaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2},"zaxis":{"backgroundcolor":"#E5ECF6","gridcolor":"white","linecolor":"white","showbackground":true,"ticks":"","zerolinecolor":"white","gridwidth":2}},"shapedefaults":{"line":{"color":"#2a3f5f"}},"annotationdefaults":{"arrowcolor":"#2a3f5f","arrowhead":0,"arrowwidth":1},"geo":{"bgcolor":"white","landcolor":"#E5ECF6","subunitcolor":"white","showland":true,"showlakes":true,"lakecolor":"white"},"title":{"x":0.05},"mapbox":{"style":"light"}}},"margin":{"l":0,"r":16,"t":80,"b":40},"legend":{"orientation":"h","yanchor":"bottom","y":1.02,"xanchor":"left","x":0},"xaxis":{"type":"date","range":["2006-12-27","2025-12-30"],"showgrid":true,"gridcolor":"silver"},"yaxis":{"type":"linear","showgrid":true,"gridcolor":"silver","autorange":true},"yaxis2":{"overlaying":"y","visible":false},"hovermode":"x unified","dragmode":false,"autosize":true,"plot_bgcolor":"white","title":{},"uirevision":"keep","meta":{"roundTo":0,"maxWidth":900}},                        {"displayModeBar": false, "scrollZoom": false, "staticPlot": false, "responsive": true}                    ).then(function(){
                             
-var gd = document.getElementById('5d845a85-483b-4767-8c6d-37d15be824a5');
+var gd = document.getElementById('6ba39e27-5a7b-43e2-967f-b00f3dde94c8');
 var x = new MutationObserver(function (mutations, observer) {{
         var display = window.getComputedStyle(gd).display;
         if (!display || display === 'none') {{
@@ -10055,9 +10536,9 @@ if (outputEl) {{
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
-<div class="jp-RenderedJavaScript jp-OutputArea-output" data-mime-type="application/javascript" id="a2fdafb7-2d9d-40c8-a455-eb3b204340e1" tabindex="0">
+<div class="jp-RenderedJavaScript jp-OutputArea-output" data-mime-type="application/javascript" id="71d2589c-0bde-415a-b396-cc5c78a692f6" tabindex="0">
 <script type="text/javascript">
-var element = document.getElementById('a2fdafb7-2d9d-40c8-a455-eb3b204340e1');
+var element = document.getElementById('71d2589c-0bde-415a-b396-cc5c78a692f6');
 try{
 window.__libmainHoverOnly=true;
 if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
@@ -10206,7 +10687,15 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
     return { dates: outD, values: outV };
   }
 
-  function hoverTexts(dates, visibles, valuesByCol, colors, ndigits) {
+  // meta.pct: the line is a quota rebased at 1, shown as the return since the start (1.7432 -> +74.3%)
+  // plain: no "+" on positive values (the Y axis); the hover keeps it
+  function pctText(v, decimals, plain) {
+    var p = (v - 1) * 100;
+    var s = Math.abs(p) < Math.pow(10, -decimals) / 2 ? 0 : p;
+    return (s > 0 && !plain ? "+" : "") + s.toFixed(decimals) + "%";
+  }
+
+  function hoverTexts(dates, visibles, valuesByCol, colors, ndigits, pct) {
     var texts = new Array(dates.length);
     var i, c, r;
     for (i = 0; i < dates.length; i++) {
@@ -10228,7 +10717,7 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
             ";'>" +
             rows[r][0] +
             ": " +
-            Number(rows[r][1]).toFixed(ndigits) +
+            (pct ? pctText(Number(rows[r][1]), 1) : Number(rows[r][1]).toFixed(ndigits)) +
             "</span>"
         );
       }
@@ -10467,7 +10956,7 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
       if (tr.line && tr.line.color) colors[name] = tr.line.color;
     }
 
-    texts = hoverTexts(dates, visibles, valuesByCol, colors, nd);
+    texts = hoverTexts(dates, visibles, valuesByCol, colors, nd, pctOn(gd, meta));
     prev = hover.text;
     if (prev && prev.length === texts.length) {
       same = true;
@@ -10787,6 +11276,7 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
     if (!Plotly || !gd || gd._libmainStacking) return;
     var fl = gd._fullLayout || gd.layout;
     if (!fl || !fl.updatemenus || fl.updatemenus.length < 2) return;
+    if (gd._libmainRow) return;
     var x0 = fl.updatemenus[0].x;
     if (x0 == null || x0 < 0.8) return;
     var h = fl.height || gd.clientHeight || 450;
@@ -10867,7 +11357,8 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
     var meta = getMeta(gd);
     var names = (meta && meta.indicators) || [];
     var sel = meta && meta.seriesSelect;
-    if (!names.length && !sel) return;
+    var row = !!(meta && meta.menuRow && meta.libmainLookback);
+    if (!names.length && !sel && !row) return;
     gd._libmainIndicators = true;
     var ticked = {};
     gd._libmainTicked = ticked;
@@ -10957,21 +11448,271 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
       panel.style.display = "none";
     });
     if (names.length) {
-      box.appendChild(btn);
-      box.appendChild(panel);
+      var wrap = doc.createElement("span");
+      wrap.className = "libmain-indicators-wrap";
+      wrap.style.cssText = "position:relative;display:inline-block;";
+      wrap.appendChild(btn);
+      wrap.appendChild(panel);
+      box.appendChild(wrap);
     }
-    if (sel) seriesSelect(gd, meta, box, names.length > 0);
+    if (sel) seriesSelect(gd, meta, box, names.length > 0 && !row);
+    if (row) {
+      // menu_row: one wrapping HTML row (Indicadores, series, period, frequency, Log, Grid) instead of the
+      // Plotly menus on the right
+      box.style.display = "flex";
+      box.style.flexWrap = "wrap";
+      box.style.alignItems = "stretch";
+      box.style.gap = "6px";
+      box.style.fontSize = "11px";
+      menuRow(gd, meta, box);
+    }
     gd.parentNode.insertBefore(box, gd);
-    var selEl = box.querySelector("select.libmain-series-select"), btnEl = box.querySelector("button");
-    if (selEl && btnEl && btnEl.offsetHeight) {
-      // native selects differ in height by browser: match the button beside it
-      selEl.style.boxSizing = "border-box";
-      selEl.style.height = btnEl.offsetHeight + "px";
+    var btnEl = box.querySelector(".libmain-indicators-wrap button") || box.querySelector("button");
+    if (btnEl && btnEl.offsetHeight) {
+      // native selects differ in height by browser: match the button beside them
+      box.querySelectorAll("select").forEach(function (selEl) {
+        selEl.style.boxSizing = "border-box";
+        selEl.style.height = btnEl.offsetHeight + "px";
+      });
     }
     gd._libmainIndicatorsBox = box;
     // ticks change the legend's rows: place the button again after every redraw
-    if (typeof gd.on === "function") gd.on("plotly_afterplot", function () { placeIndicators(gd); });
+    if (typeof gd.on === "function") gd.on("plotly_afterplot", function () { placeIndicators(gd); syncMenuRow(gd); });
     placeIndicators(gd);
+  }
+
+  var ROW_CTRL_CSS = "font:inherit;padding:3px 6px;border:1px solid #bbb;border-radius:4px;background:white;" +
+    "color:#333;cursor:pointer;vertical-align:top;";
+
+  var BAR_PERIODS = ["6M", "1Y", "3Y", "5Y", "10Y"];
+
+  // what the row shows for each period / frequency (the keys stay the internal ones); meta.periodLabels wins
+  var ROW_LABELS = {
+    pt: {
+      "1W": "1S", MTD: "M\u00eas", YTD: "Ano", "1Y": "1A", "3Y": "3A", "5Y": "5A", "10Y": "10A",
+      Max: "M\u00e1x", ITD: "In\u00edcio", "ITD*": "In\u00edcio*", Custom: "Livre", More: "Mais",
+      Daily: "Di\u00e1rio", Weekly: "Semanal", Monthly: "Mensal",
+    },
+    en: { ITD: "Inception", "ITD*": "Inception*" },
+  };
+
+  function rowText(meta, key) {
+    var own = (meta && meta.periodLabels) || {};
+    if (own[key] != null) return String(own[key]);
+    var t = ROW_LABELS[(meta && meta.lang) === "pt" ? "pt" : "en"];
+    return t[key] != null ? t[key] : key;
+  }
+
+  // a button sized to its own label; the list it opens is as wide as its longest item
+  function rowDropdown(items, onPick) {
+    var doc = root.document;
+    var wrap = doc.createElement("span");
+    wrap.className = "libmain-dropdown";
+    wrap.style.cssText = "position:relative;display:inline-flex;";
+    var btn = doc.createElement("button");
+    btn.type = "button";
+    btn.style.cssText = ROW_CTRL_CSS + "padding:3px 8px;white-space:nowrap;";
+    var panel = doc.createElement("div");
+    panel.style.cssText = "display:none;position:absolute;left:0;top:100%;margin-top:2px;background:white;z-index:6;" +
+      "border:1px solid #ccc;border-radius:4px;padding:4px 0;box-shadow:0 2px 6px rgba(0,0,0,0.15);white-space:nowrap;";
+    var rows = {};
+    items.forEach(function (it) {
+      var r = doc.createElement("div");
+      r.textContent = it.label;
+      r.style.cssText = "padding:5px 14px;cursor:pointer;";
+      if (it.note) {
+        // a small grey line under the item (series_notes): read before picking, also on a phone
+        var n = doc.createElement("div");
+        n.textContent = it.note;
+        n.style.cssText = "font-size:10px;color:#888;font-style:italic;white-space:normal;width:230px;" +
+          "margin-top:1px;font-weight:400;";
+        r.appendChild(n);
+      }
+      r.addEventListener("mouseenter", function () { r.style.background = "#f2f2f2"; });
+      r.addEventListener("mouseleave", function () { r.style.background = ""; });
+      r.addEventListener("click", function (e) {
+        e.stopPropagation();
+        panel.style.display = "none";
+        onPick(it.value);
+      });
+      rows[it.value] = r;
+      panel.appendChild(r);
+    });
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      panel.style.display = panel.style.display === "none" ? "block" : "none";
+    });
+    doc.addEventListener("click", function () { panel.style.display = "none"; });
+    wrap.appendChild(btn);
+    wrap.appendChild(panel);
+    var api = {
+      el: wrap, btn: btn, panel: panel, value: null,
+      // text: what the button shows (the value, or a neutral label when the bar holds the choice)
+      set: function (v, text) {
+        api.value = v;
+        btn.textContent = text + " \u25be";
+        Object.keys(rows).forEach(function (k) { rows[k].style.fontWeight = k === v ? "600" : "400"; });
+      },
+    };
+    return api;
+  }
+
+  // 6M 1Y 3Y 5Y in one bordered bar, the chosen one underlined; the dropdown at its end has every period
+  function periodBar(periods, onPick, accent, text) {
+    var doc = root.document;
+    var bar = doc.createElement("span");
+    bar.className = "libmain-period-bar";
+    bar.style.cssText = "display:inline-flex;align-items:stretch;border:1px solid #bbb;border-radius:4px;background:white;";
+    var keys = BAR_PERIODS.filter(function (p) { return periods.indexOf(p) >= 0; });
+    var btns = {};
+    keys.forEach(function (p) {
+      var b = doc.createElement("button");
+      b.type = "button";
+      b.textContent = text(p);
+      b.style.cssText = "font:inherit;color:#333;background:transparent;border:0;cursor:pointer;padding:3px 7px 1px;" +
+        "border-bottom:2px solid transparent;";
+      b.addEventListener("mouseenter", function () { b.style.background = "#f2f2f2"; });
+      b.addEventListener("mouseleave", function () { b.style.background = "transparent"; });
+      b.addEventListener("click", function () { onPick(p); });
+      btns[p] = b;
+      bar.appendChild(b);
+    });
+    var dd = rowDropdown(periods.map(function (p) { return { value: p, label: text(p) }; }), onPick);
+    dd.btn.style.border = "0";
+    dd.btn.style.borderLeft = keys.length ? "1px solid #ddd" : "0";
+    dd.btn.style.borderRadius = "0";
+    dd.btn.style.background = "transparent";
+    dd.btn.style.borderBottom = "2px solid transparent";
+    dd.btn.style.paddingBottom = "1px";
+    bar.appendChild(dd.el);
+    var api = {
+      el: bar, dropdown: dd, buttons: btns, value: null,
+      set: function (v) {
+        api.value = v;
+        var inBar = keys.indexOf(v) >= 0;
+        keys.forEach(function (p) {
+          btns[p].style.borderBottomColor = p === v ? accent : "transparent";
+          btns[p].style.fontWeight = p === v ? "600" : "400";
+        });
+        dd.set(v, inBar ? text("More") : text(v));
+        dd.btn.style.borderBottomColor = inBar ? "transparent" : accent;
+        dd.btn.style.fontWeight = inBar ? "400" : "600";
+      },
+    };
+    return api;
+  }
+
+  // index of the Plotly menu holding a button that passes the test (the menus stay, hidden: their
+  // "active" keeps the state the rest of this file reads)
+  function menuIndexWhere(gd, test) {
+    var menus = (gd._fullLayout || gd.layout || {}).updatemenus || [];
+    for (var m = 0; m < menus.length; m++) {
+      var bs = menus[m].buttons || [];
+      for (var b = 0; b < bs.length; b++) if (test(bs[b])) return m;
+    }
+    return -1;
+  }
+
+  function buttonIndex(gd, m, test) {
+    var bs = (((gd._fullLayout || gd.layout || {}).updatemenus || [])[m] || {}).buttons || [];
+    for (var b = 0; b < bs.length; b++) if (test(bs[b])) return b;
+    return -1;
+  }
+
+  function freqOf(btn) {
+    var a = btn && btn.args && btn.args[0];
+    return a && a["meta.lookbackFreq"];
+  }
+
+  function menuRow(gd, meta, box) {
+    var doc = root.document, ctl = {};
+    var mk = function (tag) {
+      var el = doc.createElement(tag);
+      el.style.cssText = ROW_CTRL_CSS;
+      box.appendChild(el);
+      return el;
+    };
+    var relay = function (upd) {
+      var Plotly = getPlotly();
+      if (Plotly) Plotly.relayout(gd, upd);
+    };
+    // period: a bar with the usual periods, the rest (and Custom) in a dropdown at its end;
+    // each pick sends the same update a click on the Plotly menu does
+    var pick = function (lab) {
+      var upd = { "meta.lookbackPeriod": lab };
+      var m = periodMenuIndex(gd, meta);
+      var b = m < 0 ? -1 : buttonIndex(gd, m, function (bt) { return cleanMenuLabel(bt.label) === lab; });
+      if (b >= 0) upd["updatemenus[" + m + "].active"] = b;
+      relay(upd);
+    };
+    // accent: plot_custom(accent=...), e.g. the house red; a neutral blue-grey otherwise
+    ctl.period = periodBar(meta.periods || [], pick, meta.accent || TOGGLE_ON_STROKE, function (k) {
+      return rowText(meta, k);
+    });
+    ctl.period.set(meta.defaultPeriod || meta.lookbackPeriod);
+    box.appendChild(ctl.period.el);
+    // frequency
+    var fm = meta.frequency ? menuIndexWhere(gd, freqOf) : -1;
+    if (fm >= 0) {
+      var fs = mk("select");
+      fs.className = "libmain-freq-select";
+      ((gd._fullLayout || gd.layout).updatemenus[fm].buttons || []).forEach(function (bt) {
+        var o = doc.createElement("option");
+        o.value = freqOf(bt);
+        o.textContent = rowText(meta, cleanMenuLabel(bt.label));
+        fs.appendChild(o);
+      });
+      fs.value = meta.frequency;
+      fs.addEventListener("change", function () {
+        var upd = { "meta.lookbackFreq": fs.value };
+        upd["updatemenus[" + fm + "].active"] = buttonIndex(gd, fm, function (bt) { return freqOf(bt) === fs.value; });
+        relay(upd);
+      });
+      ctl.freq = fs;
+    }
+    // Log / Grid: on and off, painted from the axis
+    if (meta.toggles) {
+      ctl.log = mk("button");
+      ctl.log.type = "button";
+      ctl.log.textContent = "Log";
+      ctl.log.addEventListener("click", function () {
+        var fl = gd._fullLayout || {};
+        relay({ "yaxis.type": fl.yaxis && fl.yaxis.type === "log" ? "linear" : "log" });
+      });
+      ctl.grid = mk("button");
+      ctl.grid.type = "button";
+      ctl.grid.textContent = "Grid";
+      ctl.grid.addEventListener("click", function () {
+        var on = !!((gd._fullLayout || {}).yaxis || {}).showgrid;
+        relay({ "xaxis.showgrid": !on, "yaxis.showgrid": !on });
+      });
+      [ctl.log, ctl.grid].forEach(function (b) { b.style.padding = "3px 9px"; });
+    }
+    // the row's own controls go first: period, frequency, Log, Grid, then Indicadores and the series
+    [ctl.grid, ctl.log, ctl.freq, ctl.period && ctl.period.el].forEach(function (el) {
+      if (el) box.insertBefore(el, box.firstChild);
+    });
+    gd._libmainRow = ctl;
+    syncMenuRow(gd);
+  }
+
+  // after every draw: the row shows the state (a drag picks Custom, Log may come from Python) and the
+  // Plotly menus stay out of sight
+  function syncMenuRow(gd) {
+    var ctl = gd && gd._libmainRow;
+    if (!ctl) return;
+    var layer = gd.querySelector(".menulayer");
+    if (layer && layer.style.display !== "none") layer.style.display = "none";
+    var fl = gd._fullLayout || {};
+    if (gd._libmainPeriod && ctl.period.value !== gd._libmainPeriod) ctl.period.set(gd._libmainPeriod);
+    if (ctl.freq && gd._libmainFreq && ctl.freq.value !== gd._libmainFreq) ctl.freq.value = gd._libmainFreq;
+    var paint = function (b, on) {
+      if (!b) return;
+      b.style.background = on ? TOGGLE_ON_FILL : "white";
+      b.style.borderColor = on ? TOGGLE_ON_STROKE : "#bbb";
+    };
+    paint(ctl.log, fl.yaxis && fl.yaxis.type === "log");
+    paint(ctl.grid, fl.yaxis && fl.yaxis.showgrid);
   }
 
   // plot_custom(dict, series_menu="select"): a select next to the Indicators button picks the group of lines,
@@ -10996,7 +11737,19 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
       applyGroup(gd);
     });
     box.appendChild(s);
-    if (sel.notes && Object.keys(sel.notes).length) {
+    if (meta.menuRow && meta.libmainLookback) {
+      s.style.display = "none";
+      var notes = sel.notes || {};
+      var dd = rowDropdown(sel.groups.map(function (g) { return { value: g, label: g, note: notes[g] }; }), function (v) {
+        s.value = v;
+        s.dispatchEvent(new Event("change"));
+      });
+      dd.set(sel.default, sel.default);
+      s.addEventListener("change", function () { dd.set(s.value, s.value); });
+      box.appendChild(dd.el);
+    }
+    // in the row the notes are in the list already: no line under the plot
+    if (sel.notes && Object.keys(sel.notes).length && !meta.menuRow) {
       var note = doc.createElement("p");
       note.className = "libmain-series-note";
       note.style.cssText = "font-size:11px;font-style:italic;color:#777;margin:4px 0 12px 0;" +
@@ -11013,15 +11766,18 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
     var meta = getMeta(gd);
     if (!Plotly || !meta || !meta.traceGroups) return;
     var ind = meta.indicators || [], ticked = gd._libmainTicked || {}, g = gd._libmainGroup;
-    var vis = [], idx = [], i, nm, on;
+    var hid = meta.hiddenSeries || [];
+    var vis = [], leg = [], idx = [], i, nm, on;
     for (i = 0; i < meta.traceGroups.length; i++) {
       if (!gd.data[i]) continue;
       nm = gd.data[i].name;
       on = meta.traceGroups[i] === g && (ind.indexOf(nm) < 0 || !!ticked[nm]);
-      vis.push(on);
+      // a hidden series keeps its legend entry but starts unselected in every group
+      vis.push(on && hid.indexOf(nm) >= 0 ? "legendonly" : on);
+      leg.push(on);
       idx.push(i);
     }
-    Plotly.restyle(gd, { visible: vis, showlegend: vis }, idx);
+    Plotly.restyle(gd, { visible: vis, showlegend: leg }, idx);
     if (gd._libmainNote) gd._libmainNote.textContent = (meta.seriesSelect.notes || {})[g] || "";
     if (meta.libmainLookback) {
       gd._libmainPeriodKey = null;
@@ -11205,7 +11961,8 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
       visibles,
       byName,
       hoverColors,
-      meta.roundTo || 4
+      meta.roundTo || 4,
+      pctOn(gd, meta)
     );
 
     xs.push(computed.dates);
@@ -11498,6 +12255,53 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
     applyPeriod(gd, label);
   }
 
+  // a screen shorter than the chart (a phone on its side): the chart shrinks to the screen's height, so the
+  // X axis shows without scrolling; back to its own height when the screen grows again
+  function fitHeight(gd) {
+    var Plotly = getPlotly();
+    if (!Plotly || !gd || !gd.layout || gd._libmainFitting) return;
+    if (!gd._libmainH0) gd._libmainH0 = gd.layout.height || (gd._fullLayout && gd._fullLayout.height);
+    var h0 = gd._libmainH0, vh = root.innerHeight;
+    if (!h0 || !vh) return;
+    var want = vh < h0 + 20 ? Math.max(240, vh - 20) : h0;
+    var cur = gd.layout.height || h0;
+    // the phone's address bar moves innerHeight by a few dozen px while scrolling: ignore small changes
+    if (Math.abs(want - cur) < 40 && !(want === h0 && cur !== h0)) return;
+    if (want === cur) return;
+    gd._libmainFitting = true;
+    var done = function () { gd._libmainFitting = false; };
+    var ret = Plotly.relayout(gd, { height: want });
+    if (ret && typeof ret.then === "function") ret.then(done, done);
+    else done();
+  }
+
+  function bindFitHeight() {
+    if (root.__libmainFitBound || !root.addEventListener) return;
+    root.__libmainFitBound = true;
+    var t = null;
+    var all = function () {
+      clearTimeout(t);
+      t = setTimeout(function () {
+        var plots = root.document.querySelectorAll(".js-plotly-plot");
+        for (var i = 0; i < plots.length; i++) if (plots[i]._libmainBound) fitHeight(plots[i]);
+      }, 150);
+    };
+    root.addEventListener("resize", all);
+    root.addEventListener("orientationchange", all);
+  }
+
+  // meta.maxWidth (published pages): the chart fills the page up to that width, and redraws at it
+  function capWidth(gd, meta) {
+    if (!meta.maxWidth || gd.style.maxWidth) return;
+    gd.style.maxWidth = meta.maxWidth + "px";
+    var Plotly = getPlotly();
+    if (gd.offsetWidth < (gd._fullLayout && gd._fullLayout.width || 0) && Plotly && Plotly.Plots) {
+      try {
+        Plotly.Plots.resize(gd);
+      } catch (e) {}
+    }
+  }
+
   function bindOne(gd) {
     gd = plotEl(gd);
     if (!gd || gd._libmainBound) return;
@@ -11507,6 +12311,10 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
 
     gd._libmainBound = true;
     gd._libmainMeta = meta;
+    capWidth(gd, meta);
+    ensurePtLocale(gd);
+    bindFitHeight();
+    fitHeight(gd);
     gd._libmainPeriod = meta.defaultPeriod || meta.lookbackPeriod;
     gd._libmainFreq = meta.frequency || "D";
     if (meta.customDates || meta.customDrag) {
@@ -11924,6 +12732,7 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
           equalizeUpdateMenus(plots[i]);
           stackUpdateMenus(plots[i]);
         }
+        bindPctTicks(plots[i]);
         liftSeriesMenu(plots[i]);
         bindIndicators(plots[i]);
         bindOne(plots[i]);
@@ -11934,7 +12743,106 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
     }
   }
 
+  // meta.pct: Plotly lays the ticks out on the quota (1.1, 1.2... or 1, 2, 5 in log); only their text changes,
+  // after every draw, with as many decimals as the tick step needs
+  // meta.pct on, unless a click on the Y labels switched the chart back to the ratio (1.74)
+  function pctOn(gd, meta) {
+    return !!(meta && meta.pct && !(gd && gd._libmainRatio));
+  }
+
+  function pctTicks(gd) {
+    gd = plotEl(gd);
+    if (!gd || !gd.querySelectorAll) return;
+    var meta = getMeta(gd);
+    if (!meta || !meta.pct) return;
+    placePctSwitch(gd);
+    // the number comes from data-unformatted, the label Plotly wrote (also on a log axis: 1, 2, 5)
+    var els = gd.querySelectorAll(".yaxislayer-above .ytick text");
+    if (!pctOn(gd, meta)) {
+      for (var r = 0; r < els.length; r++) {
+        var raw = els[r].getAttribute("data-unformatted");
+        if (raw != null && els[r].textContent !== raw) els[r].textContent = raw;
+      }
+      return;
+    }
+    var vals = [];
+    var items = [];
+    var i, v;
+    for (i = 0; i < els.length; i++) {
+      v = parseFloat(String(els[i].getAttribute("data-unformatted") || "").replace(/−/g, "-"));
+      if (v !== v) continue;
+      items.push([els[i], v]);
+      vals.push(v);
+    }
+    if (!items.length) return;
+    vals.sort(function (a, b) { return a - b; });
+    var step = Infinity;
+    for (i = 1; i < vals.length; i++) if (vals[i] - vals[i - 1] > 1e-12) step = Math.min(step, vals[i] - vals[i - 1]);
+    var dec = step === Infinity ? 0 : Math.max(0, Math.min(2, Math.ceil(-Math.log10(step * 100) - 1e-9)));
+    for (i = 0; i < items.length; i++) {
+      var txt = pctText(items[i][1], dec, true);
+      if (items[i][0].textContent !== txt) items[i][0].textContent = txt;
+    }
+  }
+
+  // a transparent box over the Y labels: a click (or tap) switches between return (+74%) and ratio (1.74)
+  function placePctSwitch(gd) {
+    var fl = gd._fullLayout, sz = fl && fl._size;
+    if (!sz) return;
+    var box = gd._libmainPctSwitch;
+    if (!box || !box.isConnected) {
+      box = root.document.createElement("div");
+      box.className = "libmain-pct-switch";
+      box.title = "Return / Ratio";
+      box.style.cssText = "position:absolute;z-index:4;cursor:pointer;background:transparent;";
+      var flip = function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        gd._libmainRatio = !gd._libmainRatio;
+        pctTicks(gd);
+        syncHover(gd);
+      };
+      box.addEventListener("click", flip);
+      // touch: the chart's own touch handlers may swallow the click, so a tap flips on touchend
+      // (preventDefault stops a second flip); a finger that moved was scrolling the page: no flip
+      var t0 = null;
+      box.addEventListener("touchstart", function (e) {
+        e.stopPropagation();
+        var t = e.touches && e.touches[0];
+        t0 = t ? { x: t.clientX, y: t.clientY } : null;
+      }, { passive: true });
+      box.addEventListener("touchmove", function (e) {
+        var t = e.touches && e.touches[0];
+        if (t0 && t && Math.abs(t.clientX - t0.x) + Math.abs(t.clientY - t0.y) > 10) t0 = null;
+      }, { passive: true });
+      box.addEventListener("touchend", function (e) {
+        if (t0) flip(e);
+        t0 = null;
+      }, { passive: false });
+      if (root.getComputedStyle && root.getComputedStyle(gd).position === "static") gd.style.position = "relative";
+      gd.appendChild(box);
+      gd._libmainPctSwitch = box;
+    }
+    box.style.left = "0px";
+    box.style.top = sz.t + "px";
+    box.style.width = Math.max(sz.l, 24) + "px";
+    box.style.height = sz.h + "px";
+  }
+
+  function bindPctTicks(gd) {
+    gd = plotEl(gd);
+    if (!gd) return;
+    var meta = getMeta(gd);
+    if (!meta || !meta.pct) return;
+    if (!gd._libmainPctTicks && typeof gd.on === "function") {
+      gd._libmainPctTicks = true;
+      gd.on("plotly_afterplot", function () { pctTicks(gd); });
+    }
+    pctTicks(gd);
+  }
+
   function afterPlot(gd) {
+    bindPctTicks(gd);
     equalizeUpdateMenus(gd);
     stackUpdateMenus(gd);
     liftSeriesMenu(gd);
@@ -11945,10 +12853,54 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
     bindTouch(gd);
   }
 
+  // plot_custom(lang='pt') asks for locale pt-BR in the config: month names on the date axis in Portuguese
+  function registerPtLocale(Plotly) {
+    if (!Plotly || !Plotly.register || Plotly._libmainPtLocale) return;
+    Plotly._libmainPtLocale = true;
+    try {
+      Plotly.register({
+        moduleType: "locale",
+        name: "pt-BR",
+        dictionary: {},
+        format: {
+          days: ["Domingo", "Segunda", "Ter\u00e7a", "Quarta", "Quinta", "Sexta", "S\u00e1bado"],
+          shortDays: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "S\u00e1b"],
+          months: ["Janeiro", "Fevereiro", "Mar\u00e7o", "Abril", "Maio", "Junho", "Julho", "Agosto",
+            "Setembro", "Outubro", "Novembro", "Dezembro"],
+          shortMonths: ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
+          date: "%d/%m/%Y",
+          decimal: ".",
+          thousands: ",",
+        },
+      });
+    } catch (e) {}
+  }
+
+  // the Plotly that drew the chart may be require.js's, not window.Plotly: register pt-BR there too and redraw
+  // the chart once, so the first axis comes out in Portuguese
+  function ensurePtLocale(gd) {
+    if (!gd || gd._libmainPtDone || !gd._context || gd._context.locale !== "pt-BR") return;
+    gd._libmainPtDone = true;
+    var redraw = function (P) {
+      if (!P || P._libmainPtLocale) return;
+      registerPtLocale(P);
+      try {
+        if (P.redraw) P.redraw(gd);
+      } catch (e) {}
+    };
+    redraw(getPlotly());
+    if (typeof root.require === "function") {
+      try {
+        root.require(["plotly"], redraw);
+      } catch (e) {}
+    }
+  }
+
   function patchPlotly(Plotly) {
     if (!Plotly) return Plotly;
     root.Plotly = Plotly;
     root._Plotly = Plotly;
+    registerPtLocale(Plotly);
 
     if (!Plotly._libmainPatched) {
       var origNewPlot = Plotly.newPlot;
@@ -12063,6 +13015,7 @@ if(!window.LibMainPlot||window.LibMainPlot.rev!==9){
           equalizeUpdateMenus(ev.target);
           stackUpdateMenus(ev.target);
         }
+        bindPctTicks(ev.target);
         liftSeriesMenu(ev.target);
         bindIndicators(ev.target);
         placeIndicators(ev.target);
@@ -12096,109 +13049,109 @@ if(window.LibMainPlot&&window.LibMainPlot.bindHoverAll){window.LibMainPlot.bindH
 <tr style="border-bottom: 1px solid #999; background-color: white;">
 <th style="text-align: left; padding: 10px 10px; font-size: 14px; 
                                background-color: white; color: inherit;">Data</th>
-<th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM ∪ LO</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Continuam (%)</th>
+<th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">Complemento beta</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">LO</th><th style="text-align: right; padding: 10px 10px; font-size: 14px; background-color: white; color: inherit;">FIM que continua (%)</th>
 </tr>
 </thead>
 <tbody>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">27/12/2006</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">25</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">20</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">44</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">–</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">20</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">11</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">20</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">–</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">27/12/2007</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">41</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">29</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">68</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">89</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">24</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">20</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">29</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">60</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2008</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">39</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">28</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">67</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">69</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">28</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">12</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">27</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">50</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2009</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">35</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">45</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">80</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">69</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">34</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">5</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">44</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">61</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2010</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">37</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">61</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">97</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">75</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">34</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">8</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">60</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">56</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">28/12/2011</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">38</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">67</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">103</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">76</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">36</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">8</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">66</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">56</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">27/12/2012</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">49</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">73</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">120</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">83</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">43</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">17</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">72</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">61</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">26/12/2013</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">61</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">91</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">149</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">79</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">59</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">9</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">89</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">67</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2014</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">82</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">86</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">166</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">78</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">74</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">13</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">82</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">71</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2015</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">174</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">81</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">82</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">13</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">85</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">70</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">28/12/2016</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">84</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">85</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">168</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">71</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">84</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">10</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">83</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">63</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">27/12/2017</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">90</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">187</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">76</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">63</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">48</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">87</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">46</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">27/12/2018</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">89</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">187</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">76</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">81</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">38</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">84</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">70</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">26/12/2019</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">107</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">205</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">78</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">76</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">67</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">104</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">56</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2020</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">97</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">107</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">204</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">73</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">98</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">35</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">105</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">72</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2021</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">126</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">255</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">82</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">114</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">56</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">124</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">70</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">28/12/2022</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">132</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">120</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">252</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">78</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">118</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">38</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">114</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">78</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">27/12/2023</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">125</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">255</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">81</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">124</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">30</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">121</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">78</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">26/12/2024</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">137</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">128</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">265</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">80</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">122</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">30</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">121</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">73</td>
 </tr>
 <tr style="border-bottom: 1px solid #ccc; background-color: white;">
 <td style="text-align: left; font-size: 16px; padding: 10px 10px;
                            font-weight: normal;">29/12/2025</td>
-<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">130</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">118</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">247</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">75</td>
+<td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">122</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">34</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">110</td><td style="text-align: right; font-size: 16px; font-weight: normal; padding: 10px 10px;">73</td>
 </tr>
 </tbody>
 </table>
@@ -12218,7 +13171,7 @@ if(window.LibMainPlot&&window.LibMainPlot.bindHoverAll){window.LibMainPlot.bindH
 <ul>
 <li><strong>Fonte:</strong> cadastro e cotas de fundos da Economatica (EconomaticaFetch), pelo Funds;</li>
 <li><strong>Datas:</strong> fim de dezembro de cada ano, de 2006 a 2025; dados até o fim da base;</li>
-<li><strong>Contagens por filtro:</strong> log da rodada de produção de 14/12/2026; as demais tabelas saem dos pickles do Funds.</li>
+<li><strong>Contagens por filtro:</strong> log da rodada de produção de 16/12/2026; as demais tabelas saem dos pickles do Funds.</li>
 </ul>
 <p><a href="#menu">Voltar ao Menu</a></p>
 </div>
