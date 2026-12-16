@@ -313,10 +313,16 @@
     return [i0, i1];
   }
 
-  function compute(meta, label, win, freq) {
+  // endIso: the chart ends there (a lagged indicator ticked, e.g. IHFA); the periods count back from it
+  function compute(meta, label, win, freq, endIso) {
     var parsed = parseLabel(label);
     var monthly = parsed.monthly || freq === "M";
     var dates = meta.dates;
+    if (endIso) {
+      var k = dates.length;
+      while (k > 1 && dates[k - 1] > endIso) k--;
+      dates = dates.slice(0, k);
+    }
     var i0, i1, b;
     if (parsed.base === CUSTOM && win) {
       b = customBounds(dates, win);
@@ -364,7 +370,17 @@
   function getMeta(gd) {
     if (gd._libmainMeta) return gd._libmainMeta;
     var layout = gd._fullLayout || gd.layout || {};
-    return layout.meta;
+    return expandAliases(layout.meta);
+  }
+
+  // series equal to an earlier one travel once: meta.seriesAlias maps the column to its twin
+  function expandAliases(meta) {
+    if (!meta || !meta.seriesAlias || !meta.series || meta._aliasesDone) return meta;
+    Object.keys(meta.seriesAlias).forEach(function (k) {
+      meta.series[k] = meta.series[meta.seriesAlias[k]];
+    });
+    meta._aliasesDone = true;
+    return meta;
   }
 
   function hoverTraceIndex(gd) {
@@ -877,6 +893,38 @@
     else setTimeout(clear, 0);
   }
 
+  // last date the series moved: a lagged index (IHFA) is forward-filled or blank after its last print
+  function lastMoveIso(dates, arr) {
+    var i, last = null;
+    for (i = 1; i < arr.length; i++) {
+      if (arr[i] != null && arr[i - 1] != null && arr[i] !== arr[i - 1]) last = dates[i];
+    }
+    return last;
+  }
+
+  // asset_styles {'trim_end': True}: while ticked, every line ends on that indicator's last print
+  function retrimEnd(gd, meta, ticked) {
+    if (!meta.libmainLookback || !meta.series) return;
+    var end = null;
+    meta.trimEnd.forEach(function (name) {
+      if (!ticked[name]) return;
+      var c, last;
+      // the first column of the name: with a series select the other groups are conversions of it (USD
+      // moves every day), so the index's own last print comes from the first group
+      for (c = 0; c < meta.columns.length; c++) {
+        if (gd.data[c] && gd.data[c].name === name) {
+          last = lastMoveIso(meta.dates, meta.series[meta.columns[c]]);
+          if (last && (!end || last < end)) end = last;
+          break;
+        }
+      }
+    });
+    if ((end || null) === (gd._libmainEnd || null)) return;
+    gd._libmainEnd = end;
+    if (gd._libmainCustom && end && gd._libmainCustom.to > end) gd._libmainCustom.to = end;
+    if (gd._libmainPeriod) applyPeriod(gd, gd._libmainPeriod);
+  }
+
   // Indicators menu (asset_styles {'indicator': True}): a button above the plot opens a list of checkboxes;
   // a tick shows the line and puts it in the legend, so an indicator never looks like an unselected series.
   function bindIndicators(gd) {
@@ -884,13 +932,16 @@
     gd = plotEl(gd);
     if (!Plotly || !gd || gd._libmainIndicators || !gd.parentNode || !gd.data) return;
     var meta = getMeta(gd);
-    var names = meta && meta.indicators;
-    if (!names || !names.length) return;
+    var names = (meta && meta.indicators) || [];
+    var sel = meta && meta.seriesSelect;
+    if (!names.length && !sel) return;
     gd._libmainIndicators = true;
+    var ticked = {};
+    gd._libmainTicked = ticked;
     var doc = root.document;
     var box = doc.createElement("div");
     box.className = "libmain-indicators";
-    box.style.cssText = "position:relative;display:inline-block;margin:0 0 6px 0;font-size:12px;" +
+    box.style.cssText = "position:relative;display:table;margin:0 0 6px 0;font-size:12px;" +
       "font-family:'Open Sans', verdana, arial, sans-serif;color:#333;z-index:5;";
     var btn = doc.createElement("button");
     btn.type = "button";
@@ -909,6 +960,13 @@
       cb.style.marginRight = "6px";
       cb.addEventListener("change", function () {
         var idx = -1, i;
+        if (sel) {
+          // with a series select the tick holds in every group: visibility comes from group + ticks
+          ticked[name] = cb.checked;
+          applyGroup(gd);
+          if (meta.trimEnd && meta.trimEnd.indexOf(name) >= 0) retrimEnd(gd, meta, ticked);
+          return;
+        }
         for (i = 0; i < gd.data.length; i++) {
           if (gd.data[i].name === name && isHoverSeries(gd.data[i])) {
             idx = i;
@@ -917,11 +975,44 @@
         }
         if (idx < 0) return;
         Plotly.restyle(gd, { visible: [cb.checked], showlegend: [cb.checked] }, [idx]);
+        if (cb.checked && meta.libmainLookback && !(gd.data[idx].x || []).length) {
+          // indicators start empty in the HTML: fill them from meta.series on the first tick
+          gd._libmainPeriodKey = null;
+          applyPeriod(gd, gd._libmainPeriod || meta.defaultPeriod || meta.lookbackPeriod);
+        }
+        if (meta.trimEnd && meta.trimEnd.indexOf(name) >= 0) {
+          ticked[name] = cb.checked;
+          retrimEnd(gd, meta, ticked);
+        }
       });
       row.appendChild(cb);
       row.appendChild(doc.createTextNode(name));
       panel.appendChild(row);
     });
+    // one click unticks every indicator
+    var clear = doc.createElement("div");
+    clear.textContent = meta.indicatorsLabel === "Indicadores" ? "Limpar" : "Clear";
+    clear.style.cssText = "margin-top:4px;padding-top:5px;border-top:1px solid #eee;color:#777;cursor:pointer;" +
+      "text-decoration:underline;";
+    clear.addEventListener("click", function () {
+      var any = false, idx = [], i;
+      panel.querySelectorAll("input[type=checkbox]").forEach(function (cb) {
+        if (cb.checked) any = true;
+        cb.checked = false;
+      });
+      if (!any) return;
+      names.forEach(function (name) { ticked[name] = false; });
+      if (sel) {
+        applyGroup(gd);
+      } else {
+        for (i = 0; i < gd.data.length; i++) {
+          if (names.indexOf(gd.data[i].name) >= 0 && isHoverSeries(gd.data[i])) idx.push(i);
+        }
+        if (idx.length) Plotly.restyle(gd, { visible: false, showlegend: false }, idx);
+      }
+      if (meta.trimEnd) retrimEnd(gd, meta, ticked);
+    });
+    if (names.length) panel.appendChild(clear);
     btn.addEventListener("click", function (e) {
       e.stopPropagation();
       panel.style.display = panel.style.display === "none" ? "block" : "none";
@@ -932,9 +1023,92 @@
     doc.addEventListener("click", function () {
       panel.style.display = "none";
     });
-    box.appendChild(btn);
-    box.appendChild(panel);
+    if (names.length) {
+      box.appendChild(btn);
+      box.appendChild(panel);
+    }
+    if (sel) seriesSelect(gd, meta, box, names.length > 0);
     gd.parentNode.insertBefore(box, gd);
+    var selEl = box.querySelector("select.libmain-series-select"), btnEl = box.querySelector("button");
+    if (selEl && btnEl && btnEl.offsetHeight) {
+      // native selects differ in height by browser: match the button beside it
+      selEl.style.boxSizing = "border-box";
+      selEl.style.height = btnEl.offsetHeight + "px";
+    }
+    gd._libmainIndicatorsBox = box;
+    // ticks change the legend's rows: place the button again after every redraw
+    if (typeof gd.on === "function") gd.on("plotly_afterplot", function () { placeIndicators(gd); });
+    placeIndicators(gd);
+  }
+
+  // plot_custom(dict, series_menu="select"): a select next to the Indicators button picks the group of lines,
+  // and series_notes puts one small line under the plot that follows it
+  function seriesSelect(gd, meta, box, afterButton) {
+    var doc = root.document, sel = meta.seriesSelect;
+    var s = doc.createElement("select");
+    s.className = "libmain-series-select";
+    // same look as the Indicadores button beside it
+    s.style.cssText = "font:inherit;padding:4px 6px;border:1px solid #bbb;border-radius:4px;" +
+      "background:white;color:#333;cursor:pointer;vertical-align:top;" + (afterButton ? "margin-left:8px;" : "");
+    sel.groups.forEach(function (g) {
+      var o = doc.createElement("option");
+      o.value = g;
+      o.textContent = g;
+      if (g === sel.default) o.selected = true;
+      s.appendChild(o);
+    });
+    gd._libmainGroup = sel.default;
+    s.addEventListener("change", function () {
+      gd._libmainGroup = s.value;
+      applyGroup(gd);
+    });
+    box.appendChild(s);
+    if (sel.notes && Object.keys(sel.notes).length) {
+      var note = doc.createElement("p");
+      note.className = "libmain-series-note";
+      note.style.cssText = "font-size:11px;font-style:italic;color:#777;margin:4px 0 12px 0;" +
+        "font-family:'Open Sans', verdana, arial, sans-serif;";
+      note.textContent = sel.notes[sel.default] || "";
+      gd.parentNode.appendChild(note);
+      gd._libmainNote = note;
+    }
+  }
+
+  // lines on screen = the chosen group's, indicators only when ticked; then the period again (hover and range)
+  function applyGroup(gd) {
+    var Plotly = getPlotly();
+    var meta = getMeta(gd);
+    if (!Plotly || !meta || !meta.traceGroups) return;
+    var ind = meta.indicators || [], ticked = gd._libmainTicked || {}, g = gd._libmainGroup;
+    var vis = [], idx = [], i, nm, on;
+    for (i = 0; i < meta.traceGroups.length; i++) {
+      if (!gd.data[i]) continue;
+      nm = gd.data[i].name;
+      on = meta.traceGroups[i] === g && (ind.indexOf(nm) < 0 || !!ticked[nm]);
+      vis.push(on);
+      idx.push(i);
+    }
+    Plotly.restyle(gd, { visible: vis, showlegend: vis }, idx);
+    if (gd._libmainNote) gd._libmainNote.textContent = (meta.seriesSelect.notes || {})[g] || "";
+    if (meta.libmainLookback) {
+      gd._libmainPeriodKey = null;
+      applyPeriod(gd, gd._libmainPeriod || meta.defaultPeriod || meta.lookbackPeriod);
+    } else {
+      Plotly.relayout(gd, { "yaxis.autorange": true });
+    }
+  }
+
+  // the plot's top margin (room for legend and menus) left a white gap under the button: pull the plot up
+  // under it, so the button sits just above the legend; a legend grown to two rows can reach above the
+  // plot's top, and then the plot moves down instead
+  var INDICATORS_LEGEND_GAP_PX = 14;
+  function placeIndicators(gd) {
+    gd = plotEl(gd);
+    var box = gd && gd._libmainIndicatorsBox;
+    var leg = gd && gd.querySelector(".legend");
+    if (!box || !leg) return;
+    var gap = leg.getBoundingClientRect().top - gd.getBoundingClientRect().top - INDICATORS_LEGEND_GAP_PX;
+    box.style.marginBottom = -gap + "px";
   }
 
   // Series buttons on the legend's row: Python guesses the room from a full-width figure, but in a
@@ -1058,13 +1232,13 @@
     if (isCustom && !gd._libmainCustom) gd._libmainCustom = gd._libmainWin || null;
     var key = (isCustom && gd._libmainCustom
       ? label + "|" + gd._libmainCustom.from + "|" + gd._libmainCustom.to
-      : label) + "|" + (gd._libmainFreq || "D");
+      : label) + "|" + (gd._libmainFreq || "D") + "|" + (gd._libmainEnd || "");
     if (key === (gd._libmainPeriodKey || gd._libmainPeriod)) {
       syncCustomBox(gd, meta, label);
       return;
     }
 
-    var computed = compute(meta, label, isCustom ? gd._libmainCustom : null, gd._libmainFreq);
+    var computed = compute(meta, label, isCustom ? gd._libmainCustom : null, gd._libmainFreq, gd._libmainEnd);
     var columns = meta.columns;
     var n = columns.length;
     var hoverIdx = hoverTraceIndex(gd);
@@ -1958,6 +2132,7 @@
         }
         liftSeriesMenu(ev.target);
         bindIndicators(ev.target);
+        placeIndicators(ev.target);
         bindOne(ev.target);
         paintToggles(ev.target);
         bindHover(ev.target);
@@ -9499,7 +9674,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>antes: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-15
+<pre>antes: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-16
 </pre>
 </div>
 </div>
@@ -9513,7 +9688,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>depois: 68s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-15
+<pre>depois: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-16
 </pre>
 </div>
 </div>
