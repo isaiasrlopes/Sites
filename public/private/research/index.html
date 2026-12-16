@@ -614,7 +614,7 @@
             <li><details class="pq"><summary><a href="/research/funds-alocacao-2026-12">Alocação</a></summary>
               <ul class="perg">
                 <li>Por que fundo de vol baixa não se paga?</li>
-                <li>difshp, maxdiv, Sharpe ou top 10/20 por retorno: qual método aloca melhor em fundos?</li>
+                <li>difshp, maxdiv, shp ou top 15 por retorno: qual método aloca melhor em fundos?</li>
                 <li>Quantos anos de histórico olhar para escolher os fundos?</li>
                 <li>O FIM fica melhor somado aos fundos que reprovam só nos filtros de correlação (complemento beta)?</li>
                 <li>Vale também só para fundos de ações, contra o IBOV?</li>
@@ -640,10 +640,10 @@
           <details class="raz dec-first"><summary class="dec-h">Resultados até aqui</summary>
           <ul class="dec">
             <li><b>Universo (antes da revisão de 16/12):</b> de ~10 mil cotas com preço em 2025 a 1.181 estratégias e 247 elegíveis (130 FIM e 118 LO); de 71% a 89% continua de um dezembro para o outro.</li>
-            <li><b>Métodos (FIM, desde 2016):</b> difshp e Sharpe ganham do IHFA (Sharpe −0,01) em toda a grade, Sharpe de 0,14 a 0,59 e t de +0,7 a +2,3; o maxdiv fica entre −0,57 e 0,00 e o top 10/20 entre −0,45 e +0,21, com t de até −3,0.</li>
-            <li><b>Complemento beta:</b> somar ao FIM os fundos que reprovam só em correlação melhora 105 das 125 células (difshp: Sharpe 0,31 → 0,36 na média, sem subir a vol), mas sem significância (t de −0,1 a +1,6 no difshp).</li>
-            <li><b>Horizonte:</b> no difshp e no Sharpe, 2 anos empata ou ganha de 1 ano (5 e 4 de 5 cortes); 5 anos perde em 4 ou 5 dos 5 cortes.</li>
-            <li><b>Só ações:</b> sem os fundos globais, nenhum método nem janela se destaca do IBOV (Sharpe 0,28): o melhor é o top 10 de 2 anos (0,35, t +0,5); o difshp de 1 ano cai de 0,78 para 0,32.</li>
+            <li><b>Métodos (FIM, desde 2016):</b> difshp e shp ganham do IHFA (Sharpe −0,01) em toda a grade, Sharpe de 0,14 a 0,59 e t de +0,7 a +2,3; o maxdiv fica entre −0,57 e 0,00 e o top 15 entre −0,38 e +0,12, com t de até −2,5.</li>
+            <li><b>Complemento beta:</b> somar ao FIM os fundos que reprovam só em correlação melhora 87 das 100 células (difshp: Sharpe 0,31 → 0,36 na média, sem subir a vol), mas sem significância (t de −0,1 a +1,6 no difshp).</li>
+            <li><b>Horizonte:</b> no difshp e no shp, 2 anos empata ou ganha de 1 ano (5 e 4 de 5 cortes); 5 anos perde em 4 ou 5 dos 5 cortes.</li>
+            <li><b>Só ações:</b> sem os fundos globais, nenhum método nem janela se destaca do IBOV (Sharpe 0,28): o melhor é o difshp de 1 ano, que cai de 0,78 para 0,32 (t +0,3).</li>
             <li><b>Concentração (difshp, universo antigo):</b> sem teto, o maior fundo pesa ~20%, com picos de 39%; com corte de 2%, teto de 20% e 15% quase não custa (excesso de +1,1 a +1,0 p.p. a.a.) e 5% leva a +0,5; com corte de 5%, o sem teto dá CDI + 2,1 p.p. com vol de 4,8% e o teto custa mais (20%: +2,0; 10%: +1,4; 5%: +0,8).</li>
             <li><b>Prazo de resgate (difshp sem teto, universo antigo):</b> com corte de 5%, cada mês de atraso custa ~0,5 p.p.: o excesso cai de +1,9 (no dia) para +1,4 (1 mês), +1,0 (2 meses) e +0,8 (3 meses), t de −2,0 a −2,7 contra o atraso zero; com corte de 2%, cai menos (+1,2 para +0,9).</li>
             <li><b>Giro (difshp, teto de 15%, universo antigo):</b> a carteira refeita todo ano gira 72–75% ao ano e resgata 12–14 fundos; tranches e parcial cortam o giro para ~30% mas levam o excesso a ~CDI (t de −1,8 a −2,6); a faixa de 3 p.p. é a que menos custa (corte 5%: +1,6 contra +1,9 p.p., giro de 65%, 7 resgates por ano).</li>
@@ -654,7 +654,7 @@
           <ul class="plano">
             <li class="done"><b>14/12/2026</b> filtro do Funds revisado (datas esparsas, correlação winsorizada, tracking error no main feeder, histerese) e estudo de alocação</li>
             <li class="done"><b>15/12/2026</b> corte de vol de 2 a 6% por método e janela; universo documentado</li>
-            <li class="done"><b>15/12/2026</b> alocação: 5 métodos, janelas de 1 a 5 anos, FIM ∪ LO e só LO</li>
+            <li class="done"><b>15/12/2026</b> alocação: 5 métodos, janelas de 1 a 5 anos, FIM ∪ LO e só LO (depois: top 10 e 20 viram top 15)</li>
             <li class="done"><b>16/12/2026</b> concentração: teto de 20, 15, 10 e 5% por fundo no difshp e no Sharpe</li>
             <li class="done"><b>16/12/2026</b> prazo de resgate: carteira nova entrando 1, 2 e 3 meses depois, na alocação original</li>
             <li class="done"><b>16/12/2026</b> giro: tranches, parcial e faixa de tolerância no difshp com teto de 15%</li>
