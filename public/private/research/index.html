@@ -707,7 +707,7 @@
   });
 
   // the arrow on the name opens (or closes) every section of that research at once
-  const secoes = tr => [...tr.querySelectorAll("details")];
+  const secoes = tr => [...tr.querySelectorAll("details:not(.pq)")];
   const tudoAberto = tr => secoes(tr).every(d => d.open);
   R.forEach(r => r.nome.addEventListener("click", () => {
     const abrir = !tudoAberto(r.tr);
