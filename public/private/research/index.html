@@ -621,6 +621,7 @@
                 <li>shp, difshp, maxdiv ou top 15 por retorno: qual método aloca melhor em fundos?</li>
                 <li>Um teto por fundo inverso à vol dele melhora a carteira?</li>
                 <li>Quantos anos de histórico olhar para escolher os fundos?</li>
+                <li>A média dos pesos das janelas de 1 a 3 anos é melhor que escolher uma janela?</li>
                 <li>O FIM fica melhor somado aos fundos que reprovam só nos filtros de correlação (complemento beta)?</li>
                 <li>Vale também só para fundos de ações, contra o IBOV?</li>
               </ul></details></li>
@@ -649,6 +650,7 @@
             <li><b>Complemento beta:</b> somar ao FIM os fundos que reprovam só em correlação melhora 87 das 100 células (difshp: Sharpe 0,31 → 0,36 na média, sem subir a vol), mas sem significância (t de −0,1 a +1,6 no difshp).</li>
             <li><b>Teto pela vol:</b> limitar cada fundo a 15% × vol mediana ÷ vol do fundo piora o Sharpe em 59 das 75 células do FIM (média 0,12 → 0,06, t até −3,4) e em 71 das 75 com o complemento beta, sem baixar a vol da carteira (3,5% → 3,4%).</li>
             <li><b>Horizonte:</b> no shp e no difshp, 2 anos empata ou ganha de 1 ano (5 e 4 de 5 cortes); 5 anos perde em 4 ou 5 dos 5 cortes.</li>
+            <li><b>Janelas combinadas:</b> a média dos pesos das janelas de 1, 2 e 3 anos rende como a média delas, com pouco a mais (ΔSharpe de +0,01 a +0,03; shp do FIM com Sharpe de 0,39 a 0,50 e t contra o IHFA de +1,5 a +2,1); tira a escolha da janela, gira 6 a 8 p.p. menos, mas com mais fundos (17 a 22) e 2 a 3 resgates a mais por ano.</li>
             <li><b>Só ações:</b> sem os fundos globais, nenhum método nem janela se destaca do IBOV (Sharpe 0,28): o melhor é o difshp de 1 ano, que cai de 0,78 para 0,32 (t +0,3).</li>
             <li><b>Concentração (shp e difshp):</b> sem teto, o maior fundo pesa ~25% no shp (picos de 48%) e ~20% no difshp (picos de 37%); com corte de 2%, teto de 20% e 15% não custa (ΔSharpe −0,01 e 0,00, excesso de +0,9 p.p. a.a.) e 5% custa 0,17; com corte de 5%, o sem teto dá CDI + 1,6 p.p. com vol de 4,7% e todo teto custa (20%: +1,4, t −1,6; 15%: +1,1, t −1,9; 5%: +0,3), sem nenhuma das 10 combinações ganhar do sem teto.</li>
             <li><b>Prazo de resgate (shp e difshp sem teto):</b> com corte de 5%, cada mês de atraso custa ~0,5 p.p.: no shp o excesso cai de +1,7 (no dia) para +1,1 (1 mês), +0,5 (2 meses) e +0,3 (3 meses), no difshp de +1,3 para 0,0, t de −1,9 a −3,7 contra o atraso zero; com corte de 2%, cai pouco (shp +1,1 para +0,9; difshp +0,8 para +0,6).</li>
@@ -656,7 +658,7 @@
           </ul></details></details>
         </td>
         <td>
-          <details class="tlx"><summary>8 marcos · próximo: a definir</summary>
+          <details class="tlx"><summary>9 marcos · próximo: a definir</summary>
           <ul class="plano">
             <li class="done"><b>14/12/2026</b> filtro do Funds revisado (datas esparsas, correlação winsorizada, tracking error no main feeder, histerese) e estudo de alocação</li>
             <li class="done"><b>15/12/2026</b> corte de vol de 2 a 6% por método e janela; universo documentado</li>
@@ -666,6 +668,7 @@
             <li class="done"><b>16/12/2026</b> giro: tranches, parcial e faixa de tolerância no difshp com teto de 15%</li>
             <li class="done"><b>16/12/2026</b> filtros de correlação revistos (semanal, dólar e reais, histerese em faixa, crédito e globais) e alocação refeita só com o FIM e com o complemento beta</li>
             <li class="done"><b>16/12/2026</b> teto pela vol testado; universo, concentração, prazo de resgate e giro refeitos com o universo novo, no shp e no difshp</li>
+            <li class="done"><b>17/12/2026</b> janelas combinadas (média dos pesos de 1 a 3 anos) na alocação</li>
           </ul>
           </details>
         </td>
