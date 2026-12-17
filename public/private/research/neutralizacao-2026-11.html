@@ -8623,7 +8623,7 @@ a.anchor-link {
 <li><strong><a href="#ls-timing">LS Timing Only por Motor</a></strong> — discricionário × agnóstico × timing, por neutralização</li>
 <li><strong><a href="#sensibilidades">Sensibilidades</a></strong> — cada método não notional por medida (base, q, cq) e janela (42 dias, m, m3), com a cauda do net</li>
 <li><strong><a href="#conclusao">Conclusão</a></strong> — o que o estudo ensinou e a decisão</li>
-<li><strong><a href="#apendice-beta-lambda">Extra: o beta_lambda passo a passo</a></strong> — exemplo com 5 ações de cada lado e o teto do k</li>
+<li><strong><a href="#apendice-beta-lambda">Apêndice: o beta_lambda passo a passo</a></strong> — exemplo com 5 ações de cada lado e o teto do k</li>
 </ul>
 </div>
 </div>
@@ -94084,7 +94084,7 @@ if(window.LibMainPlot&&window.LibMainPlot.bindHoverAll){window.LibMainPlot.bindH
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="apendice-beta-lambda"><strong>Extra: o beta_lambda passo a passo</strong></h3>
+<h3 id="apendice-beta-lambda"><strong>Apêndice: o beta_lambda passo a passo</strong></h3>
 <p>O <code>beta_lambda</code> é notional neutral: o mesmo dinheiro comprado e vendido (100% de cada lado). O que ele muda é a distribuição desse dinheiro dentro de cada lado: no comprado, mais dinheiro nas ações de beta alto; no vendido, mais nas de beta baixo, até os dois lados terem o mesmo beta. As ações e os lados são os que os fatores escolheram; só muda quanto cada uma pesa. O exemplo abaixo tem 5 ações de cada lado, com o comprado de beta médio 0,8 e o vendido de 1,2. A conta é a de <code>beta_lambda_weighted</code> (<code>Factors/longshort/framework/general/weighting.py</code>), com o <code>Beta_6m</code> de cada ação.</p>
 
 <p><strong>Fase 0: ponto de partida (peso igual, 20% cada)</strong></p>

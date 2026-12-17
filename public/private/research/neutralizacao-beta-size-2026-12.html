@@ -10317,7 +10317,7 @@ a.anchor-link {
 <li><strong><a href="#cotas">Cotas</a></strong> — e o underwater do ls</li>
 <li><strong><a href="#essencial">No Essencial</a></strong> — mvol + beta_lambda e mvol + betasize_qp no lugar do LS de hoje</li>
 <li><strong><a href="#leitura">Leitura</a></strong></li>
-<li><strong><a href="#exemplo">Extra: o betasize_lambda passo a passo</a></strong></li>
+<li><strong><a href="#exemplo">Apêndice: o betasize_lambda passo a passo</a></strong></li>
 <li><strong><a href="#dados">Dados</a></strong></li>
 </ul>
 </div>
@@ -10344,7 +10344,7 @@ a comparação com eles medir só a neutralização:</p>
 <li><strong>betasize_ds_soma:</strong> 50% beta_ds + 50% size_ds, somados sem ajuste (a soma de uma carteira neutra em beta com uma neutra em
 size), reescalada a 12% de vol;</li>
 <li><strong>betasize_lambda:</strong> o beta_lambda com uma segunda inclinação, no log do valor de mercado: os dois k resolvidos juntos para
-igualar o beta e o size das pernas (passo a passo no <a href="#exemplo">extra</a>);</li>
+igualar o beta e o size das pernas (passo a passo no <a href="#exemplo">apêndice</a>);</li>
 <li><strong>betasize_qp:</strong> a mesma meta do betasize_lambda pelo caminho quadrático: a menor mudança possível nos pesos, a partir do peso
 igual, que iguala o beta e o log do valor de mercado das pernas, com pesos positivos e o mesmo mínimo de 10 nomes
 efetivos por perna;</li>
@@ -27361,7 +27361,7 @@ em cima de beta não acrescenta. A decisão mvol + beta_lambda se mantém.</li>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="exemplo"><strong>Extra: o betasize_lambda passo a passo</strong></h3>
+<h3 id="exemplo"><strong>Apêndice: o betasize_lambda passo a passo</strong></h3>
 <p>O betasize_lambda é notional neutral: 100% comprado e 100% vendido. As ações e os lados são os que os fatores escolheram; só
 muda quanto cada uma pesa. É a conta do beta_lambda com uma segunda inclinação, para o size. O exemplo tem 5 ações de
 cada lado. Size é o logaritmo neperiano (ln) do valor de mercado em bilhões de reais: cada +1 é uma empresa cerca de
