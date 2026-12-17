@@ -18,6 +18,10 @@
   th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--line); padding: 8px 10px; }
   td { vertical-align: top; border-bottom: 1px solid var(--line); padding: 14px 10px; }
   td.tema { font-weight: 600; color: var(--accent); }
+  td.tema .nm { cursor: pointer; }
+  td.tema .nm::after { content: "▸"; display: inline-block; margin-left: 6px; color: var(--muted); font-size: 13px;
+                       transition: transform .15s; }
+  tr.tudo td.tema .nm::after { transform: rotate(90deg); }
   td.tema .dt { display: block; margin-top: 3px; font-weight: 400; font-size: 12px; color: #a3a39e; }
   col.c-tema { width: 22%; } col.c-pesq { width: 28%; } col.c-dec { width: 31%; } col.c-time { width: 19%; }
   ol.pesq { margin: 0; padding-left: 18px; }
@@ -701,6 +705,16 @@
       etNomes: [...tr.querySelectorAll("details.pq > summary a")],
     };
   });
+
+  // the arrow on the name opens (or closes) every section of that research at once
+  const secoes = tr => [...tr.querySelectorAll("details")];
+  const tudoAberto = tr => secoes(tr).every(d => d.open);
+  R.forEach(r => r.nome.addEventListener("click", () => {
+    const abrir = !tudoAberto(r.tr);
+    secoes(r.tr).forEach(d => { d.open = abrir; delete d.dataset.f; });
+    r.tr.classList.toggle("tudo", abrir);
+  }));
+  tbody.addEventListener("toggle", e => { const tr = e.target.closest("tr[data-st]"); if (tr) tr.classList.toggle("tudo", tudoAberto(tr)); }, true);
 
   const anos = [...new Set(R.flatMap(r => r.marcos.map(m => m.d && m.d.slice(0, 4)).filter(Boolean)))].sort();
   $("ano").insertAdjacentHTML("beforeend", anos.map(a => '<option value="' + a + '">' + a + "</option>").join(""));
