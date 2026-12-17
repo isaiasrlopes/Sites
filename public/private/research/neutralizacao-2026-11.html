@@ -8624,7 +8624,7 @@ a.anchor-link {
 <li><strong><a href="#sensibilidades">Sensibilidades</a></strong> — cada método não notional por medida (base, q, cq) e janela (42 dias, m, m3), com a cauda do net</li>
 <li><strong><a href="#conclusao">Conclusão</a></strong> — o que o estudo ensinou e a decisão</li>
 <li><strong><a href="#apendice-beta-size">Apêndice 1: Beta e Size Neutros</a></strong> — beta e size neutros ao mesmo tempo, no LS e no Essencial</li>
-<li><strong><a href="#apendice-beta-lambda">Apêndice 2: o beta_lambda passo a passo</a></strong> — exemplo com 5 ações de cada lado e o teto do k</li>
+<li><strong><a href="#apendice-beta-lambda">Apêndice: o beta_lambda passo a passo</a></strong> — exemplo com 5 ações de cada lado e o teto do k</li>
 </ul>
 </div>
 </div>
@@ -99922,7 +99922,7 @@ o beta ex-ante perto de zero, e a <code>vol</code>, comprada em empresas maiores
 do ruído: neutralizar size em cima de beta não acrescenta. A decisão mvol + <code>beta_lambda</code> se mantém.</li>
 </ul>
 <p>Rodada no clone <code>C:\ProjetosDev\Factors_beta_size</code> (modelos de peso 0, nada na produção), input de 17/12/2026;
-o passo a passo do <code>beta_lambda</code>, que o <code>betasize_lambda</code> estende para dois eixos, está no Apêndice 2.</p>
+o passo a passo do <code>beta_lambda</code>, que o <code>betasize_lambda</code> estende para dois eixos, está no apêndice a seguir.</p>
 <p><a href="#menu">Voltar ao Menu</a></p>
 </div>
 </div>
@@ -99934,7 +99934,7 @@ o passo a passo do <code>beta_lambda</code>, que o <code>betasize_lambda</code> 
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h3 id="apendice-beta-lambda"><strong>Apêndice 2: o beta_lambda passo a passo</strong></h3>
+<h3 id="apendice-beta-lambda"><strong>Apêndice: o beta_lambda passo a passo</strong></h3>
 <p>O <code>beta_lambda</code> é notional neutral: o mesmo dinheiro comprado e vendido (100% de cada lado). O que ele muda é a distribuição desse dinheiro dentro de cada lado: no comprado, mais dinheiro nas ações de beta alto; no vendido, mais nas de beta baixo, até os dois lados terem o mesmo beta. As ações e os lados são os que os fatores escolheram; só muda quanto cada uma pesa. O exemplo abaixo tem 5 ações de cada lado, com o comprado de beta médio 0,8 e o vendido de 1,2. A conta é a de <code>beta_lambda_weighted</code> (<code>Factors/longshort/framework/general/weighting.py</code>), com o <code>Beta_6m</code> de cada ação.</p>
 
 <p><strong>Fase 0: ponto de partida (peso igual, 20% cada)</strong></p>
