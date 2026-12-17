@@ -273,7 +273,15 @@
     return { dates: outD, values: outV };
   }
 
-  function hoverTexts(dates, visibles, valuesByCol, colors, ndigits) {
+  // meta.pct: the line is a quota rebased at 1, shown as the return since the start (1.7432 -> +74.3%)
+  // plain: no "+" on positive values (the Y axis); the hover keeps it
+  function pctText(v, decimals, plain) {
+    var p = (v - 1) * 100;
+    var s = Math.abs(p) < Math.pow(10, -decimals) / 2 ? 0 : p;
+    return (s > 0 && !plain ? "+" : "") + s.toFixed(decimals) + "%";
+  }
+
+  function hoverTexts(dates, visibles, valuesByCol, colors, ndigits, pct) {
     var texts = new Array(dates.length);
     var i, c, r;
     for (i = 0; i < dates.length; i++) {
@@ -295,7 +303,7 @@
             ";'>" +
             rows[r][0] +
             ": " +
-            Number(rows[r][1]).toFixed(ndigits) +
+            (pct ? pctText(Number(rows[r][1]), 1) : Number(rows[r][1]).toFixed(ndigits)) +
             "</span>"
         );
       }
@@ -534,7 +542,7 @@
       if (tr.line && tr.line.color) colors[name] = tr.line.color;
     }
 
-    texts = hoverTexts(dates, visibles, valuesByCol, colors, nd);
+    texts = hoverTexts(dates, visibles, valuesByCol, colors, nd, pctOn(gd, meta));
     prev = hover.text;
     if (prev && prev.length === texts.length) {
       same = true;
@@ -854,6 +862,7 @@
     if (!Plotly || !gd || gd._libmainStacking) return;
     var fl = gd._fullLayout || gd.layout;
     if (!fl || !fl.updatemenus || fl.updatemenus.length < 2) return;
+    if (gd._libmainRow) return;
     var x0 = fl.updatemenus[0].x;
     if (x0 == null || x0 < 0.8) return;
     var h = fl.height || gd.clientHeight || 450;
@@ -934,7 +943,8 @@
     var meta = getMeta(gd);
     var names = (meta && meta.indicators) || [];
     var sel = meta && meta.seriesSelect;
-    if (!names.length && !sel) return;
+    var row = !!(meta && meta.menuRow && meta.libmainLookback);
+    if (!names.length && !sel && !row) return;
     gd._libmainIndicators = true;
     var ticked = {};
     gd._libmainTicked = ticked;
@@ -1024,21 +1034,335 @@
       panel.style.display = "none";
     });
     if (names.length) {
-      box.appendChild(btn);
-      box.appendChild(panel);
+      var wrap = doc.createElement("span");
+      wrap.className = "libmain-indicators-wrap";
+      wrap.style.cssText = "position:relative;display:inline-block;";
+      wrap.appendChild(btn);
+      wrap.appendChild(panel);
+      box.appendChild(wrap);
     }
-    if (sel) seriesSelect(gd, meta, box, names.length > 0);
+    if (sel) seriesSelect(gd, meta, box, names.length > 0 && !row);
+    if (row) {
+      // menu_row: one wrapping HTML row (period, Indicadores, series, Exibir with frequency / Log / Grid) instead of the
+      // Plotly menus on the right
+      box.style.display = "flex";
+      box.style.flexWrap = "wrap";
+      box.style.alignItems = "stretch";
+      box.style.gap = "6px";
+      box.style.fontSize = "11px";
+      menuRow(gd, meta, box);
+    }
     gd.parentNode.insertBefore(box, gd);
-    var selEl = box.querySelector("select.libmain-series-select"), btnEl = box.querySelector("button");
-    if (selEl && btnEl && btnEl.offsetHeight) {
-      // native selects differ in height by browser: match the button beside it
-      selEl.style.boxSizing = "border-box";
-      selEl.style.height = btnEl.offsetHeight + "px";
+    var btnEl = box.querySelector(".libmain-indicators-wrap button") || box.querySelector("button");
+    if (btnEl && btnEl.offsetHeight) {
+      // native selects differ in height by browser: match the button beside them
+      box.querySelectorAll("select").forEach(function (selEl) {
+        selEl.style.boxSizing = "border-box";
+        selEl.style.height = btnEl.offsetHeight + "px";
+      });
     }
     gd._libmainIndicatorsBox = box;
     // ticks change the legend's rows: place the button again after every redraw
-    if (typeof gd.on === "function") gd.on("plotly_afterplot", function () { placeIndicators(gd); });
+    if (typeof gd.on === "function") gd.on("plotly_afterplot", function () { placeIndicators(gd); syncMenuRow(gd); });
     placeIndicators(gd);
+  }
+
+  var ROW_CTRL_CSS = "font:inherit;padding:3px 6px;border:1px solid #bbb;border-radius:4px;background:white;" +
+    "color:#333;cursor:pointer;vertical-align:top;";
+
+  var BAR_PERIODS = ["6M", "1Y", "3Y", "5Y", "10Y"];
+
+  // what the row shows for each period / frequency (the keys stay the internal ones); meta.periodLabels wins
+  var ROW_LABELS = {
+    pt: {
+      "1W": "1S", MTD: "M\u00eas", YTD: "Ano", "1Y": "1A", "3Y": "3A", "5Y": "5A", "10Y": "10A",
+      Max: "M\u00e1x", ITD: "In\u00edcio", "ITD*": "In\u00edcio*", Custom: "Livre", More: "Mais",
+      Daily: "Di\u00e1rio", Weekly: "Semanal", Monthly: "Mensal",
+    },
+    en: { ITD: "Inception", "ITD*": "Inception*" },
+  };
+
+  function rowText(meta, key) {
+    var own = (meta && meta.periodLabels) || {};
+    if (own[key] != null) return String(own[key]);
+    var t = ROW_LABELS[(meta && meta.lang) === "pt" ? "pt" : "en"];
+    return t[key] != null ? t[key] : key;
+  }
+
+  // a button sized to its own label; the list it opens is as wide as its longest item
+  var fitPanel = function (panel) {
+    // keep the list inside the screen (or a clipping box) on a phone in portrait: the notes narrow to the room
+    // there is, then the list slides left from under its button as far as it must
+    var lo = 4, hi = (document.documentElement.clientWidth || window.innerWidth) - 4, el = panel.parentNode;
+    while (el && el !== document.body) {
+      var ov = getComputedStyle(el).overflowX;
+      if (ov && ov !== "visible") {
+        var rc = el.getBoundingClientRect();
+        lo = Math.max(lo, rc.left); hi = Math.min(hi, rc.right);
+        break;
+      }
+      el = el.parentNode;
+    }
+    panel.style.left = "0"; panel.style.right = "auto";
+    var notes = panel.querySelectorAll(".lm-note");
+    for (var i = 0; i < notes.length; i++) notes[i].style.width = Math.max(120, Math.min(230, hi - lo - 32)) + "px";
+    var r = panel.getBoundingClientRect(), shift = 0;
+    if (r.right > hi) shift = hi - r.right;
+    if (r.left + shift < lo) shift = lo - r.left;
+    panel.style.left = shift + "px";
+  };
+
+  function rowDropdown(items, onPick) {
+    var doc = root.document;
+    var wrap = doc.createElement("span");
+    wrap.className = "libmain-dropdown";
+    wrap.style.cssText = "position:relative;display:inline-flex;";
+    var btn = doc.createElement("button");
+    btn.type = "button";
+    btn.style.cssText = ROW_CTRL_CSS + "padding:3px 8px;white-space:nowrap;";
+    var panel = doc.createElement("div");
+    panel.style.cssText = "display:none;position:absolute;left:0;top:100%;margin-top:2px;background:white;z-index:6;" +
+      "border:1px solid #ccc;border-radius:4px;padding:4px 0;box-shadow:0 2px 6px rgba(0,0,0,0.15);white-space:nowrap;";
+    var rows = {};
+    items.forEach(function (it) {
+      var r = doc.createElement("div");
+      r.textContent = it.label;
+      r.style.cssText = "padding:5px 14px;cursor:pointer;";
+      if (it.note) {
+        // a small grey line under the item (series_notes): read before picking, also on a phone
+        var n = doc.createElement("div");
+        n.textContent = it.note;
+        n.className = "lm-note";
+        n.style.cssText = "font-size:10px;color:#888;font-style:italic;white-space:normal;width:230px;" +
+          "margin-top:1px;font-weight:400;";
+        r.appendChild(n);
+      }
+      r.addEventListener("mouseenter", function () { r.style.background = "#f2f2f2"; });
+      r.addEventListener("mouseleave", function () { r.style.background = ""; });
+      r.addEventListener("click", function (e) {
+        e.stopPropagation();
+        panel.style.display = "none";
+        onPick(it.value);
+      });
+      rows[it.value] = r;
+      panel.appendChild(r);
+    });
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      panel.style.display = panel.style.display === "none" ? "block" : "none";
+      if (panel.style.display === "block") fitPanel(panel);
+    });
+    doc.addEventListener("click", function () { panel.style.display = "none"; });
+    wrap.appendChild(btn);
+    wrap.appendChild(panel);
+    var api = {
+      el: wrap, btn: btn, panel: panel, value: null,
+      // text: what the button shows (the value, or a neutral label when the bar holds the choice)
+      set: function (v, text) {
+        api.value = v;
+        btn.textContent = text + " \u25be";
+        Object.keys(rows).forEach(function (k) { rows[k].style.fontWeight = k === v ? "600" : "400"; });
+      },
+    };
+    return api;
+  }
+
+  // 6M 1Y 3Y 5Y in one bordered bar, the chosen one underlined; the dropdown at its end has every period
+  // notes: {period: a grey line under it in the dropdown} (plot_custom(period_notes=...), e.g. what Início² is)
+  function periodBar(periods, onPick, accent, text, notes) {
+    var doc = root.document;
+    var bar = doc.createElement("span");
+    bar.className = "libmain-period-bar";
+    bar.style.cssText = "display:inline-flex;align-items:stretch;border:1px solid #bbb;border-radius:4px;background:white;";
+    var keys = BAR_PERIODS.filter(function (p) { return periods.indexOf(p) >= 0; });
+    var btns = {};
+    keys.forEach(function (p) {
+      var b = doc.createElement("button");
+      b.type = "button";
+      b.textContent = text(p);
+      b.style.cssText = "font:inherit;color:#333;background:transparent;border:0;cursor:pointer;padding:3px 7px 1px;" +
+        "border-bottom:2px solid transparent;";
+      b.addEventListener("mouseenter", function () { b.style.background = "#f2f2f2"; });
+      b.addEventListener("mouseleave", function () { b.style.background = "transparent"; });
+      b.addEventListener("click", function () { onPick(p); });
+      btns[p] = b;
+      bar.appendChild(b);
+    });
+    // Custom is not in the list: it comes from editing the dates or dragging, and then the button says so
+    var dd = rowDropdown(periods.filter(function (p) { return p !== CUSTOM; }).map(function (p) {
+      return { value: p, label: text(p), note: (notes || {})[p] };
+    }), onPick);
+    dd.btn.style.border = "0";
+    dd.btn.style.borderLeft = keys.length ? "1px solid #ddd" : "0";
+    dd.btn.style.borderRadius = "0";
+    dd.btn.style.background = "transparent";
+    dd.btn.style.borderBottom = "2px solid transparent";
+    dd.btn.style.paddingBottom = "1px";
+    bar.appendChild(dd.el);
+    var api = {
+      el: bar, dropdown: dd, buttons: btns, value: null,
+      set: function (v) {
+        api.value = v;
+        var inBar = keys.indexOf(v) >= 0;
+        keys.forEach(function (p) {
+          btns[p].style.borderBottomColor = p === v ? accent : "transparent";
+          btns[p].style.fontWeight = p === v ? "600" : "400";
+        });
+        dd.set(v, inBar ? text("More") : text(v));
+        dd.btn.style.borderBottomColor = inBar ? "transparent" : accent;
+        dd.btn.style.fontWeight = inBar ? "400" : "600";
+      },
+    };
+    return api;
+  }
+
+  // index of the Plotly menu holding a button that passes the test (the menus stay, hidden: their
+  // "active" keeps the state the rest of this file reads)
+  function menuIndexWhere(gd, test) {
+    var menus = (gd._fullLayout || gd.layout || {}).updatemenus || [];
+    for (var m = 0; m < menus.length; m++) {
+      var bs = menus[m].buttons || [];
+      for (var b = 0; b < bs.length; b++) if (test(bs[b])) return m;
+    }
+    return -1;
+  }
+
+  function buttonIndex(gd, m, test) {
+    var bs = (((gd._fullLayout || gd.layout || {}).updatemenus || [])[m] || {}).buttons || [];
+    for (var b = 0; b < bs.length; b++) if (test(bs[b])) return b;
+    return -1;
+  }
+
+  function freqOf(btn) {
+    var a = btn && btn.args && btn.args[0];
+    return a && a["meta.lookbackFreq"];
+  }
+
+  function menuRow(gd, meta, box) {
+    var doc = root.document, ctl = {};
+    var mk = function (tag) {
+      var el = doc.createElement(tag);
+      el.style.cssText = ROW_CTRL_CSS;
+      box.appendChild(el);
+      return el;
+    };
+    var relay = function (upd) {
+      var Plotly = getPlotly();
+      if (Plotly) Plotly.relayout(gd, upd);
+    };
+    // period: a bar with the usual periods, the rest (and Custom) in a dropdown at its end;
+    // each pick sends the same update a click on the Plotly menu does
+    var pick = function (lab) {
+      var upd = { "meta.lookbackPeriod": lab };
+      var m = periodMenuIndex(gd, meta);
+      var b = m < 0 ? -1 : buttonIndex(gd, m, function (bt) { return cleanMenuLabel(bt.label) === lab; });
+      if (b >= 0) upd["updatemenus[" + m + "].active"] = b;
+      relay(upd);
+    };
+    // accent: plot_custom(accent=...), e.g. the house red; a neutral blue-grey otherwise
+    ctl.period = periodBar(meta.periods || [], pick, meta.accent || TOGGLE_ON_STROKE, function (k) {
+      return rowText(meta, k);
+    }, meta.periodNotes);
+    ctl.period.set(meta.defaultPeriod || meta.lookbackPeriod);
+    box.appendChild(ctl.period.el);
+    // View ("Exibir"): frequency and the Log / Grid switches in one dropdown, last in the row: they change
+    // how the lines look, rarely, while the period, Indicadores and the series change what is shown
+    var fm = meta.frequency ? menuIndexWhere(gd, freqOf) : -1;
+    if (fm >= 0 || meta.toggles) {
+      var pt = meta.lang === "pt";
+      var view = doc.createElement("span");
+      view.className = "libmain-dropdown libmain-view";
+      view.style.cssText = "position:relative;display:inline-flex;";
+      var vbtn = doc.createElement("button");
+      vbtn.type = "button";
+      vbtn.style.cssText = ROW_CTRL_CSS + "padding:3px 8px;white-space:nowrap;";
+      vbtn.textContent = (pt ? "Exibir" : "View") + " \u25be";
+      var panel = doc.createElement("div");
+      panel.style.cssText = "display:none;position:absolute;left:0;top:100%;margin-top:2px;background:white;z-index:6;" +
+        "border:1px solid #ccc;border-radius:4px;padding:4px 0;box-shadow:0 2px 6px rgba(0,0,0,0.15);white-space:nowrap;";
+      var row = function (text, onClick, keepOpen) {
+        var r = doc.createElement("div");
+        r.style.cssText = "padding:5px 14px 5px 8px;cursor:pointer;";
+        var mark = doc.createElement("span");
+        mark.style.cssText = "display:inline-block;width:16px;";
+        r.appendChild(mark);
+        r.appendChild(doc.createTextNode(text));
+        r.addEventListener("mouseenter", function () { r.style.background = "#f2f2f2"; });
+        r.addEventListener("mouseleave", function () { r.style.background = ""; });
+        r.addEventListener("click", function (e) {
+          e.stopPropagation();
+          if (!keepOpen) panel.style.display = "none";
+          onClick();
+        });
+        panel.appendChild(r);
+        r._mark = mark;
+        return r;
+      };
+      ctl.freqRows = {};
+      if (fm >= 0) {
+        ((gd._fullLayout || gd.layout).updatemenus[fm].buttons || []).forEach(function (bt) {
+          var v = freqOf(bt);
+          ctl.freqRows[v] = row(rowText(meta, cleanMenuLabel(bt.label)), function () {
+            var upd = { "meta.lookbackFreq": v };
+            upd["updatemenus[" + fm + "].active"] = buttonIndex(gd, fm, function (x) { return freqOf(x) === v; });
+            gd._libmainFreq = v;
+            relay(upd);
+          });
+        });
+        ctl.freq = meta.frequency;
+      }
+      if (meta.toggles) {
+        if (fm >= 0) {
+          var hr = doc.createElement("div");
+          hr.style.cssText = "border-top:1px solid #e4e4e0;margin:4px 0;";
+          panel.appendChild(hr);
+        }
+        // switches: the list stays open, so both can be flipped in one go
+        ctl.log = row("Log", function () {
+          var fl = gd._fullLayout || {};
+          relay({ "yaxis.type": fl.yaxis && fl.yaxis.type === "log" ? "linear" : "log" });
+        }, true);
+        ctl.grid = row("Grid", function () {
+          var on = !!((gd._fullLayout || {}).yaxis || {}).showgrid;
+          relay({ "xaxis.showgrid": !on, "yaxis.showgrid": !on });
+        }, true);
+      }
+      vbtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        panel.style.display = panel.style.display === "none" ? "block" : "none";
+        if (panel.style.display === "block") fitPanel(panel);
+      });
+      doc.addEventListener("click", function () { panel.style.display = "none"; });
+      view.appendChild(vbtn);
+      view.appendChild(panel);
+      ctl.view = view;
+      ctl.viewBtn = vbtn;
+    }
+    // order: period, then what is shown (Indicadores, the series), then how (Exibir)
+    if (ctl.period) box.insertBefore(ctl.period.el, box.firstChild);
+    if (ctl.view) box.appendChild(ctl.view);
+    gd._libmainRow = ctl;
+    syncMenuRow(gd);
+  }
+
+  // after every draw: the row shows the state (a drag picks Custom, Log may come from Python) and the
+  // Plotly menus stay out of sight
+  function syncMenuRow(gd) {
+    var ctl = gd && gd._libmainRow;
+    if (!ctl) return;
+    var layer = gd.querySelector(".menulayer");
+    if (layer && layer.style.display !== "none") layer.style.display = "none";
+    var fl = gd._fullLayout || {};
+    if (gd._libmainPeriod && ctl.period.value !== gd._libmainPeriod) ctl.period.set(gd._libmainPeriod);
+    var freq = gd._libmainFreq || ctl.freq;
+    Object.keys(ctl.freqRows || {}).forEach(function (k) {
+      ctl.freqRows[k]._mark.textContent = k === freq ? "\u2713" : "";
+      ctl.freqRows[k].style.fontWeight = k === freq ? "600" : "400";
+    });
+    var tick = function (r, on) { if (r) r._mark.textContent = on ? "\u2713" : ""; };
+    var logOn = !!(fl.yaxis && fl.yaxis.type === "log"), gridOn = !!(fl.yaxis && fl.yaxis.showgrid);
+    tick(ctl.log, logOn);
+    tick(ctl.grid, gridOn);
   }
 
   // plot_custom(dict, series_menu="select"): a select next to the Indicators button picks the group of lines,
@@ -1063,7 +1387,48 @@
       applyGroup(gd);
     });
     box.appendChild(s);
-    if (sel.notes && Object.keys(sel.notes).length) {
+    if (sel.buttons) {
+      // series_menu="row": the same buttons as the tables' periods (tail_correl), the select hidden behind them
+      s.style.display = "none";
+      var bar = doc.createElement("div");
+      bar.className = "libmain-series-buttons";
+      var btns = sel.groups.map(function (g) {
+        var b = doc.createElement("button");
+        b.type = "button";
+        b.textContent = (sel.labels || {})[g] || g;
+        b.style.cssText = "font-family:'DejaVu Sans', Arial, sans-serif;font-size:12px;padding:4px 12px;" +
+          "margin:0 2px 0 0;border:1px solid #ccc;border-radius:3px;background:#fff;color:#444;cursor:pointer;";
+        b.addEventListener("click", function () {
+          s.value = g;
+          s.dispatchEvent(new Event("change"));
+        });
+        bar.appendChild(b);
+        return b;
+      });
+      var paint = function () {
+        btns.forEach(function (b, i) {
+          var on = sel.groups[i] === s.value;
+          b.style.background = on ? "#e6e6e6" : "#fff";
+          b.style.borderColor = on ? "#999" : "#ccc";
+        });
+      };
+      s.addEventListener("change", paint);
+      paint();
+      box.appendChild(bar);
+    }
+    if (meta.menuRow && meta.libmainLookback) {
+      s.style.display = "none";
+      var notes = sel.notes || {};
+      var dd = rowDropdown(sel.groups.map(function (g) { return { value: g, label: g, note: notes[g] }; }), function (v) {
+        s.value = v;
+        s.dispatchEvent(new Event("change"));
+      });
+      dd.set(sel.default, sel.default);
+      s.addEventListener("change", function () { dd.set(s.value, s.value); });
+      box.appendChild(dd.el);
+    }
+    // in the row the notes are in the list already: no line under the plot
+    if (sel.notes && Object.keys(sel.notes).length && !meta.menuRow) {
       var note = doc.createElement("p");
       note.className = "libmain-series-note";
       note.style.cssText = "font-size:11px;font-style:italic;color:#777;margin:4px 0 12px 0;" +
@@ -1080,20 +1445,23 @@
     var meta = getMeta(gd);
     if (!Plotly || !meta || !meta.traceGroups) return;
     var ind = meta.indicators || [], ticked = gd._libmainTicked || {}, g = gd._libmainGroup;
-    var vis = [], idx = [], i, nm, on;
+    var hid = meta.hiddenSeries || [];
+    var vis = [], leg = [], idx = [], i, nm, on;
     for (i = 0; i < meta.traceGroups.length; i++) {
       if (!gd.data[i]) continue;
       nm = gd.data[i].name;
       on = meta.traceGroups[i] === g && (ind.indexOf(nm) < 0 || !!ticked[nm]);
-      vis.push(on);
+      // a hidden series keeps its legend entry but starts unselected in every group
+      vis.push(on && hid.indexOf(nm) >= 0 ? "legendonly" : on);
+      leg.push(on);
       idx.push(i);
     }
-    Plotly.restyle(gd, { visible: vis, showlegend: vis }, idx);
+    Plotly.restyle(gd, { visible: vis, showlegend: leg }, idx);
     if (gd._libmainNote) gd._libmainNote.textContent = (meta.seriesSelect.notes || {})[g] || "";
     if (meta.libmainLookback) {
       gd._libmainPeriodKey = null;
       applyPeriod(gd, gd._libmainPeriod || meta.defaultPeriod || meta.lookbackPeriod);
-    } else {
+    } else if (!(meta.seriesSelect && meta.seriesSelect.keepY)) {
       Plotly.relayout(gd, { "yaxis.autorange": true });
     }
   }
@@ -1272,7 +1640,8 @@
       visibles,
       byName,
       hoverColors,
-      meta.roundTo || 4
+      meta.roundTo || 4,
+      pctOn(gd, meta)
     );
 
     xs.push(computed.dates);
@@ -1565,6 +1934,130 @@
     applyPeriod(gd, label);
   }
 
+  // a screen shorter than the chart (a phone on its side): the chart shrinks to the screen's height, so the
+  // X axis shows without scrolling; back to its own height when the screen grows again
+  function fitHeight(gd) {
+    var Plotly = getPlotly();
+    if (!Plotly || !gd || !gd.layout || gd._libmainFitting) return;
+    if (!gd._libmainH0) gd._libmainH0 = gd.layout.height || (gd._fullLayout && gd._fullLayout.height);
+    var h0 = gd._libmainH0, vh = root.innerHeight;
+    if (!h0 || !vh) return;
+    var want = vh < h0 + 20 ? Math.max(240, vh - 20) : h0;
+    var cur = (gd._fullLayout && gd._fullLayout.height) || gd.layout.height || h0;
+    // the phone's address bar moves innerHeight by a few dozen px while scrolling: ignore small changes
+    if (Math.abs(want - cur) < 40 && !(want === h0 && cur !== h0)) return;
+    if (want === cur) return;
+    gd._libmainFitting = true;
+    var done = function () { gd._libmainFitting = false; };
+    // a height through relayout alone turns autosize off and freezes the width (back to portrait the chart kept
+    // the landscape width): keep autosize on and give the box the height, which autosize reads
+    gd.style.height = want + "px";
+    var ret = Plotly.relayout(gd, { height: want, width: null, autosize: true });
+    if (ret && typeof ret.then === "function") ret.then(done, done);
+    else done();
+  }
+
+  function bindFitHeight() {
+    if (root.__libmainFitBound || !root.addEventListener) return;
+    root.__libmainFitBound = true;
+    var t = null, t2 = null;
+    // a phone fires resize before the rotation has settled: Plotly may keep the old width, and nothing
+    // fires again; so check the width twice and redraw a chart whose width no longer matches its box
+    var refit = function () {
+      var Plotly = getPlotly();
+      var plots = root.document.querySelectorAll(".js-plotly-plot");
+      for (var i = 0; i < plots.length; i++) {
+        var gd = plots[i];
+        if (!gd._libmainBound) continue;
+        fitHeight(gd);
+        var fw = gd._fullLayout && gd._fullLayout.width;
+        if (Plotly && Plotly.Plots && fw && Math.abs(gd.offsetWidth - fw) > 2) {
+          try {
+            Plotly.Plots.resize(gd);
+          } catch (e) {}
+        }
+      }
+    };
+    var all = function () {
+      clearTimeout(t);
+      clearTimeout(t2);
+      t = setTimeout(refit, 150);
+      t2 = setTimeout(refit, 600);
+    };
+    root.addEventListener("resize", all);
+    root.addEventListener("orientationchange", all);
+  }
+
+  // plot_pie(short_labels=...): names stay inside the slices; a slice whose full name Plotly had to shrink
+  // gets the short one (Commodity -> Comdty). A resize starts again from the full names.
+  function pieShrunk(el) {
+    var t = el.getAttribute("transform") || "";
+    var m = /scale\(([\d.eE+-]+)/.exec(t);
+    return m ? parseFloat(m[1]) < 0.97 : false;
+  }
+
+  function fitPieLabels(gd) {
+    var lm = gd && gd.layout && gd.layout.meta && gd.layout.meta.libmainPie;
+    if (!lm || !gd.data || !gd.data[0] || gd._libmainPieBusy) return;
+    if (!gd._libmainPieText) {
+      gd._libmainPieText = lm.full.slice();
+      if (!root.__libmainPieResize && root.addEventListener) {
+        root.__libmainPieResize = true;
+        var t = null;
+        root.addEventListener("resize", function () {
+          clearTimeout(t);
+          t = setTimeout(function () {
+            var plots = root.document.querySelectorAll(".js-plotly-plot");
+            for (var i = 0; i < plots.length; i++) {
+              var g = plots[i], m = g.layout && g.layout.meta && g.layout.meta.libmainPie;
+              if (!m || !g._libmainPieText || g._libmainPieText.join("|") === m.full.join("|")) continue;
+              g._libmainPieText = m.full.slice();
+              pieRestyle(g);
+            }
+          }, 200);
+        });
+      }
+    }
+    var cur = gd._libmainPieText, changed = false;
+    var slices = gd.querySelectorAll("g.slice");
+    for (var k = 0; k < slices.length; k++) {
+      var pt = slices[k].__data__, txt = slices[k].querySelector("text.slicetext");
+      if (!pt || !txt || pt.i == null) continue;
+      var i = pt.i;
+      if (cur[i] === lm.full[i] && lm.short[i] !== lm.full[i] && pieShrunk(txt)) {
+        cur[i] = lm.short[i];
+        changed = true;
+      }
+    }
+    if (changed) pieRestyle(gd);
+  }
+
+  function pieRestyle(gd) {
+    var Plotly = getPlotly();
+    if (!Plotly) return;
+    gd._libmainPieBusy = true;
+    var done = function () { gd._libmainPieBusy = false; fitPieLabels(gd); };
+    try {
+      var ret = Plotly.restyle(gd, { text: [gd._libmainPieText.slice()] }, [0]);
+      if (ret && typeof ret.then === "function") ret.then(done, done);
+      else done();
+    } catch (e) {
+      gd._libmainPieBusy = false;
+    }
+  }
+
+  // meta.maxWidth (published pages): the chart fills the page up to that width, and redraws at it
+  function capWidth(gd, meta) {
+    if (!meta.maxWidth || gd.style.maxWidth) return;
+    gd.style.maxWidth = meta.maxWidth + "px";
+    var Plotly = getPlotly();
+    if (gd.offsetWidth < (gd._fullLayout && gd._fullLayout.width || 0) && Plotly && Plotly.Plots) {
+      try {
+        Plotly.Plots.resize(gd);
+      } catch (e) {}
+    }
+  }
+
   function bindOne(gd) {
     gd = plotEl(gd);
     if (!gd || gd._libmainBound) return;
@@ -1574,6 +2067,10 @@
 
     gd._libmainBound = true;
     gd._libmainMeta = meta;
+    capWidth(gd, meta);
+    ensurePtLocale(gd);
+    bindFitHeight();
+    fitHeight(gd);
     gd._libmainPeriod = meta.defaultPeriod || meta.lookbackPeriod;
     gd._libmainFreq = meta.frequency || "D";
     if (meta.customDates || meta.customDrag) {
@@ -1991,17 +2488,118 @@
           equalizeUpdateMenus(plots[i]);
           stackUpdateMenus(plots[i]);
         }
+        bindPctTicks(plots[i]);
         liftSeriesMenu(plots[i]);
         bindIndicators(plots[i]);
         bindOne(plots[i]);
         paintToggles(plots[i]);
         bindHover(plots[i]);
         bindTouch(plots[i]);
+        fitPieLabels(plots[i]);
       } catch (e) {}
     }
   }
 
+  // meta.pct: Plotly lays the ticks out on the quota (1.1, 1.2... or 1, 2, 5 in log); only their text changes,
+  // after every draw, with as many decimals as the tick step needs
+  // meta.pct on, unless a click on the Y labels switched the chart back to the ratio (1.74)
+  function pctOn(gd, meta) {
+    return !!(meta && meta.pct && !(gd && gd._libmainRatio));
+  }
+
+  function pctTicks(gd) {
+    gd = plotEl(gd);
+    if (!gd || !gd.querySelectorAll) return;
+    var meta = getMeta(gd);
+    if (!meta || !meta.pct) return;
+    placePctSwitch(gd);
+    // the number comes from data-unformatted, the label Plotly wrote (also on a log axis: 1, 2, 5)
+    var els = gd.querySelectorAll(".yaxislayer-above .ytick text");
+    if (!pctOn(gd, meta)) {
+      for (var r = 0; r < els.length; r++) {
+        var raw = els[r].getAttribute("data-unformatted");
+        if (raw != null && els[r].textContent !== raw) els[r].textContent = raw;
+      }
+      return;
+    }
+    var vals = [];
+    var items = [];
+    var i, v;
+    for (i = 0; i < els.length; i++) {
+      v = parseFloat(String(els[i].getAttribute("data-unformatted") || "").replace(/−/g, "-"));
+      if (v !== v) continue;
+      items.push([els[i], v]);
+      vals.push(v);
+    }
+    if (!items.length) return;
+    vals.sort(function (a, b) { return a - b; });
+    var step = Infinity;
+    for (i = 1; i < vals.length; i++) if (vals[i] - vals[i - 1] > 1e-12) step = Math.min(step, vals[i] - vals[i - 1]);
+    var dec = step === Infinity ? 0 : Math.max(0, Math.min(2, Math.ceil(-Math.log10(step * 100) - 1e-9)));
+    for (i = 0; i < items.length; i++) {
+      var txt = pctText(items[i][1], dec, true);
+      if (items[i][0].textContent !== txt) items[i][0].textContent = txt;
+    }
+  }
+
+  // a transparent box over the Y labels: a click (or tap) switches between return (+74%) and ratio (1.74)
+  function placePctSwitch(gd) {
+    var fl = gd._fullLayout, sz = fl && fl._size;
+    if (!sz) return;
+    var box = gd._libmainPctSwitch;
+    if (!box || !box.isConnected) {
+      box = root.document.createElement("div");
+      box.className = "libmain-pct-switch";
+      box.title = "Return / Ratio";
+      box.style.cssText = "position:absolute;z-index:4;cursor:pointer;background:transparent;";
+      var flip = function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        gd._libmainRatio = !gd._libmainRatio;
+        pctTicks(gd);
+        syncHover(gd);
+      };
+      box.addEventListener("click", flip);
+      // touch: the chart's own touch handlers may swallow the click, so a tap flips on touchend
+      // (preventDefault stops a second flip); a finger that moved was scrolling the page: no flip
+      var t0 = null;
+      box.addEventListener("touchstart", function (e) {
+        e.stopPropagation();
+        var t = e.touches && e.touches[0];
+        t0 = t ? { x: t.clientX, y: t.clientY } : null;
+      }, { passive: true });
+      box.addEventListener("touchmove", function (e) {
+        var t = e.touches && e.touches[0];
+        if (t0 && t && Math.abs(t.clientX - t0.x) + Math.abs(t.clientY - t0.y) > 10) t0 = null;
+      }, { passive: true });
+      box.addEventListener("touchend", function (e) {
+        if (t0) flip(e);
+        t0 = null;
+      }, { passive: false });
+      if (root.getComputedStyle && root.getComputedStyle(gd).position === "static") gd.style.position = "relative";
+      gd.appendChild(box);
+      gd._libmainPctSwitch = box;
+    }
+    box.style.left = "0px";
+    box.style.top = sz.t + "px";
+    box.style.width = Math.max(sz.l, 24) + "px";
+    box.style.height = sz.h + "px";
+  }
+
+  function bindPctTicks(gd) {
+    gd = plotEl(gd);
+    if (!gd) return;
+    var meta = getMeta(gd);
+    if (!meta || !meta.pct) return;
+    if (!gd._libmainPctTicks && typeof gd.on === "function") {
+      gd._libmainPctTicks = true;
+      gd.on("plotly_afterplot", function () { pctTicks(gd); });
+    }
+    pctTicks(gd);
+  }
+
   function afterPlot(gd) {
+    bindPctTicks(gd);
     equalizeUpdateMenus(gd);
     stackUpdateMenus(gd);
     liftSeriesMenu(gd);
@@ -2012,10 +2610,54 @@
     bindTouch(gd);
   }
 
+  // plot_custom(lang='pt') asks for locale pt-BR in the config: month names on the date axis in Portuguese
+  function registerPtLocale(Plotly) {
+    if (!Plotly || !Plotly.register || Plotly._libmainPtLocale) return;
+    Plotly._libmainPtLocale = true;
+    try {
+      Plotly.register({
+        moduleType: "locale",
+        name: "pt-BR",
+        dictionary: {},
+        format: {
+          days: ["Domingo", "Segunda", "Ter\u00e7a", "Quarta", "Quinta", "Sexta", "S\u00e1bado"],
+          shortDays: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "S\u00e1b"],
+          months: ["Janeiro", "Fevereiro", "Mar\u00e7o", "Abril", "Maio", "Junho", "Julho", "Agosto",
+            "Setembro", "Outubro", "Novembro", "Dezembro"],
+          shortMonths: ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
+          date: "%d/%m/%Y",
+          decimal: ".",
+          thousands: ",",
+        },
+      });
+    } catch (e) {}
+  }
+
+  // the Plotly that drew the chart may be require.js's, not window.Plotly: register pt-BR there too and redraw
+  // the chart once, so the first axis comes out in Portuguese
+  function ensurePtLocale(gd) {
+    if (!gd || gd._libmainPtDone || !gd._context || gd._context.locale !== "pt-BR") return;
+    gd._libmainPtDone = true;
+    var redraw = function (P) {
+      if (!P || P._libmainPtLocale) return;
+      registerPtLocale(P);
+      try {
+        if (P.redraw) P.redraw(gd);
+      } catch (e) {}
+    };
+    redraw(getPlotly());
+    if (typeof root.require === "function") {
+      try {
+        root.require(["plotly"], redraw);
+      } catch (e) {}
+    }
+  }
+
   function patchPlotly(Plotly) {
     if (!Plotly) return Plotly;
     root.Plotly = Plotly;
     root._Plotly = Plotly;
+    registerPtLocale(Plotly);
 
     if (!Plotly._libmainPatched) {
       var origNewPlot = Plotly.newPlot;
@@ -2130,6 +2772,7 @@
           equalizeUpdateMenus(ev.target);
           stackUpdateMenus(ev.target);
         }
+        bindPctTicks(ev.target);
         liftSeriesMenu(ev.target);
         bindIndicators(ev.target);
         placeIndicators(ev.target);
@@ -2137,6 +2780,7 @@
         paintToggles(ev.target);
         bindHover(ev.target);
         bindTouch(ev.target);
+        fitPieLabels(ev.target);
         var box = ev.target && ev.target._libmainCustomBox;
         if (box && box.style.display !== "none") placeCustomBox(ev.target, getMeta(ev.target), box);
       },
@@ -9674,7 +10318,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>antes: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-16
+<pre>antes: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-17
 </pre>
 </div>
 </div>
@@ -9688,7 +10332,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>depois: 68s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-16
+<pre>depois: 68s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-17
 </pre>
 </div>
 </div>
