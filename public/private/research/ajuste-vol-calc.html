@@ -1070,7 +1070,7 @@
   var ROW_CTRL_CSS = "font:inherit;padding:3px 6px;border:1px solid #bbb;border-radius:4px;background:white;" +
     "color:#333;cursor:pointer;vertical-align:top;";
 
-  var BAR_PERIODS = ["6M", "1Y", "3Y", "5Y", "10Y"];
+  var BAR_PERIODS = ["MTD", "6M", "YTD", "1Y", "3Y", "5Y", "10Y"];
 
   // what the row shows for each period / frequency (the keys stay the internal ones); meta.periodLabels wins
   var ROW_LABELS = {
@@ -1167,7 +1167,7 @@
     return api;
   }
 
-  // 6M 1Y 3Y 5Y in one bordered bar, the chosen one underlined; the dropdown at its end has every period
+  // MTD 6M YTD 1Y 3Y 5Y 10Y in one bordered bar, the chosen one underlined; the dropdown at its end has every period
   // notes: {period: a grey line under it in the dropdown} (plot_custom(period_notes=...), e.g. what Início² is)
   function periodBar(periods, onPick, accent, text, notes) {
     var doc = root.document;
@@ -1341,6 +1341,12 @@
     // order: period, then what is shown (Indicadores, the series), then how (Exibir)
     if (ctl.period) box.insertBefore(ctl.period.el, box.firstChild);
     if (ctl.view) box.appendChild(ctl.view);
+    // series_menu="row": the series buttons after View, a little apart, as a control of their own
+    var sbar = box.querySelector(".libmain-series-buttons");
+    if (sbar) {
+      sbar.style.marginLeft = "18px";
+      box.appendChild(sbar);
+    }
     gd._libmainRow = ctl;
     syncMenuRow(gd);
   }
@@ -1416,7 +1422,8 @@
       paint();
       box.appendChild(bar);
     }
-    if (meta.menuRow && meta.libmainLookback) {
+    if (meta.menuRow && meta.libmainLookback && !sel.buttons) {
+      // the row's dropdown only when there are no series buttons: both would pick the same thing
       s.style.display = "none";
       var notes = sel.notes || {};
       var dd = rowDropdown(sel.groups.map(function (g) { return { value: g, label: g, note: notes[g] }; }), function (v) {
@@ -10318,7 +10325,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>antes: 71s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-18
+<pre>antes: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-19
 </pre>
 </div>
 </div>
@@ -10332,7 +10339,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>depois: 72s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-18
+<pre>depois: 68s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-19
 </pre>
 </div>
 </div>
