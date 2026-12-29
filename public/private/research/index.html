@@ -437,7 +437,9 @@
             <li><b>Evidência (07/12):</b> sem teto o <code>ls</code> roda a 13,2% para o alvo de 12%; com teto, 11,9%. A distribuição de vol inteira desce (mediana 12,1 → 11,1, p99 23,7 → 20,6). O drawdown cai nas quatro neutralizações, mais nas por beta (beta_lambda −32,4% → −27,8%, beta_ds −32,7% → −26,2%, t de Sharpe 2,2 e 2,6).</li>
             <li><b>Processo, não retorno (18/12):</b> com a vol igualada pelo alocador (sem teto × 0,91 = 12 ÷ 13,2), os dois rendem o mesmo desde 2006 (Sharpe 1,62 × 1,60, t da diferença +0,5) e os anos se alternam (2026 −4,1 p.p., 2009 +3,1, 2020 +3,0). Com o teto o LS mira 12% e faz 12%; sem ele faz 13%, e o alocador teria de subalocar olhando o risco realizado ou supor 13% de antemão. O excesso vem quando as pernas andam juntas e a vol medida subestima o risco; o teto corrige na carteira, na hora.</li>
             <li><b>Descartado:</b> pernas em camadas no Factors (o beta abre).</li>
-            <li><b>Nos dois níveis, fatores e portfólio (29/12):</b> só no portfólio, o <code>ls</code> vai de Sharpe 1,56 para 1,58 (t +1,5), e a vantagem é quase toda de 2026 (+3,7%, dos quais +0,7% do Lula Day em diante; t +0,5 até 2025). Sem significância para mudar por um período curto; e sem o teto os fatores passam 15% dos dias com vol acima de 15%, contra 9%. Pode haver redundância em cortar duas vezes: a revisitar.</li>
+            <li><b>Nos dois níveis, fatores e portfólio (29/12):</b> só no portfólio, o <code>ls</code> vai de Sharpe 1,56 para 1,58 (t +1,5), e a vantagem é quase toda de 2026 (+3,7%, dos quais +0,7% do Lula Day em diante; t +0,5 até 2025). Sem significância para mudar por um período curto, logo depois do deploy. O teto nos fatores fica por coerência entre os níveis, não por risco: a reescala do <code>ls</code> devolve o corte, e sobra uma mudança na mistura entre os fatores (em 2026, menos value).</li>
+            <li><b>A faixa de vol fica elas por elas (29/12):</b> no <code>ls</code>, os dias acima de 15% caem de 22% para 13%, mas os abaixo de 9% sobem de 11% para 22%; entre 9% e 15% ficam 67% e 66%. Nos fatores é igual: 16% para 9% e 13% para 26%. Ser 11%, 12% ou 13% também não decide: na alocação, o nível suposto vem do realizado.</li>
+            <li><b>Quando mudar para só no portfólio:</b> é a direção provável, mas não agora. Segue o acompanhamento, e a troca viria depois de um período contrário ao de agora, para não correr atrás de resultado.</li>
             <li><b>Em aberto:</b> janela de scaling do LS de 126 × 260 dias.</li>
           </ul></details></details>
         </td>
@@ -453,8 +455,8 @@
             <li class="done"><b>07/12/2026</b> evidência do teto: vol no alvo e drawdown menor nas quatro neutralizações</li>
             <li class="done"><b>10/12/2026</b> conservador nível (6m e 1a) descartado: vol do LS mais estável, Essencial igual</li>
             <li class="done"><b>18/12/2026</b> com a vol igualada, o retorno empata: a razão do teto é de processo (alvo cumprido)</li>
-            <li class="done"><b>29/12/2026</b> teto mantido nos dois níveis (fatores e portfólio)</li>
-            <li><b>sem data</b> revisitar o teto só no portfólio; janela de 126 × 260 dias</li>
+            <li class="done"><b>29/12/2026</b> teto mantido nos dois níveis (fatores e portfólio); a faixa de vol de 9% a 15% não melhora com ele</li>
+            <li><b>sem data</b> eventual mudança para o teto só no portfólio; janela de 126 × 260 dias</li>
           </ul>
           </details>
         </td>
