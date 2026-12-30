@@ -946,6 +946,12 @@
     var row = !!(meta && meta.menuRow && meta.libmainLookback);
     if (!names.length && !sel && !row) return;
     gd._libmainIndicators = true;
+    if (meta.lineDates) {
+      // the lines that start off come without dates (sent once, in meta.lineDates)
+      gd.data.forEach(function (tr) {
+        if (isHoverSeries(tr) && !(tr.x || []).length && (tr.y || []).length) tr.x = meta.lineDates;
+      });
+    }
     var ticked = {};
     gd._libmainTicked = ticked;
     var doc = root.document;
@@ -1051,6 +1057,22 @@
       box.style.gap = "6px";
       box.style.fontSize = "11px";
       menuRow(gd, meta, box);
+    } else if (sel && sel.buttons && names.length) {
+      // series_menu="row" without the period row: the series buttons, then Indicadores, on one line
+      box.style.display = "flex";
+      box.style.flexWrap = "wrap";
+      box.style.gap = "6px";
+      box.appendChild(box.querySelector(".libmain-indicators-wrap"));
+    }
+    if (meta.lineDates && !row) {
+      // same size as the controls beside it: the series buttons, or another chart's period row
+      box.style.alignItems = "stretch";
+      btn.style.fontSize = "11px";
+      if (sel && sel.buttons) {
+        btn.style.padding = "3px 8px";
+        btn.style.height = "24px";
+        btn.style.boxSizing = "border-box";
+      }
     }
     gd.parentNode.insertBefore(box, gd);
     var btnEl = box.querySelector(".libmain-indicators-wrap button") || box.querySelector("button");
@@ -1169,12 +1191,13 @@
 
   // 6M 1Y 3Y 5Y 10Y in one bordered bar, the chosen one underlined; the dropdown at its end has every period (MTD, YTD...)
   // notes: {period: a grey line under it in the dropdown} (plot_custom(period_notes=...), e.g. what Início² is)
-  function periodBar(periods, onPick, accent, text, notes) {
+  function periodBar(periods, onPick, accent, text, notes, open) {
     var doc = root.document;
     var bar = doc.createElement("span");
     bar.className = "libmain-period-bar";
     bar.style.cssText = "display:inline-flex;align-items:stretch;border:1px solid #bbb;border-radius:4px;background:white;";
-    var keys = BAR_PERIODS.filter(function (p) { return periods.indexOf(p) >= 0; });
+    // open === false (plot_custom(period_bar=False)): only the dropdown
+    var keys = open === false ? [] : BAR_PERIODS.filter(function (p) { return periods.indexOf(p) >= 0; });
     var btns = {};
     keys.forEach(function (p) {
       var b = doc.createElement("button");
@@ -1209,8 +1232,8 @@
           btns[p].style.fontWeight = p === v ? "600" : "400";
         });
         dd.set(v, inBar ? text("More") : text(v));
-        dd.btn.style.borderBottomColor = inBar ? "transparent" : accent;
-        dd.btn.style.fontWeight = inBar ? "400" : "600";
+        dd.btn.style.borderBottomColor = inBar || !keys.length ? "transparent" : accent;
+        dd.btn.style.fontWeight = inBar || !keys.length ? "400" : "600";
       },
     };
     return api;
@@ -1262,7 +1285,7 @@
     // accent: plot_custom(accent=...), e.g. the house red; a neutral blue-grey otherwise
     ctl.period = periodBar(meta.periods || [], pick, meta.accent || TOGGLE_ON_STROKE, function (k) {
       return rowText(meta, k);
-    }, meta.periodNotes);
+    }, meta.periodNotes, meta.periodBar);
     ctl.period.set(meta.defaultPeriod || meta.lookbackPeriod);
     box.appendChild(ctl.period.el);
     // View ("Exibir"): frequency and the Log / Grid switches in one dropdown, last in the row: they change
@@ -1426,12 +1449,15 @@
       // the row's dropdown only when there are no series buttons: both would pick the same thing
       s.style.display = "none";
       var notes = sel.notes || {};
-      var dd = rowDropdown(sel.groups.map(function (g) { return { value: g, label: g, note: notes[g] }; }), function (v) {
+      var lab = function (g) { return (sel.labels || {})[g] || g; };
+      // series_label: the name before the choice, e.g. "Rolling 1M"
+      var btnText = function (g) { return (sel.label ? sel.label + " " : "") + lab(g); };
+      var dd = rowDropdown(sel.groups.map(function (g) { return { value: g, label: lab(g), note: notes[g] }; }), function (v) {
         s.value = v;
         s.dispatchEvent(new Event("change"));
       });
-      dd.set(sel.default, sel.default);
-      s.addEventListener("change", function () { dd.set(s.value, s.value); });
+      dd.set(sel.default, btnText(sel.default));
+      s.addEventListener("change", function () { dd.set(s.value, btnText(s.value)); });
       box.appendChild(dd.el);
     }
     // in the row the notes are in the list already: no line under the plot
@@ -1444,6 +1470,24 @@
       gd.parentNode.appendChild(note);
       gd._libmainNote = note;
     }
+  }
+
+  // shared_y with indicators: one Y range for every group, from the lines on (the ticked indicators included)
+  function sharedYRange(gd, meta, ind, ticked) {
+    var lo = Infinity, hi = -Infinity, log = ((gd._fullLayout || {}).yaxis || {}).type === "log";
+    meta.traceGroups.forEach(function (_, i) {
+      var tr = gd.data[i];
+      if (!tr || (ind.indexOf(tr.name) >= 0 && !ticked[tr.name])) return;
+      Array.prototype.forEach.call(tr.y || [], function (v) {
+        if (v == null || !isFinite(v) || (log && v <= 0)) return;
+        v = log ? Math.log10(v) : +v;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      });
+    });
+    if (lo > hi) return;
+    var pad = 0.05 * ((hi - lo) || Math.abs(hi) || 1);
+    getPlotly().relayout(gd, { "yaxis.range": [lo - pad, hi + pad], "yaxis.autorange": false });
   }
 
   // lines on screen = the chosen group's, indicators only when ticked; then the period again (hover and range)
@@ -1468,6 +1512,8 @@
     if (meta.libmainLookback) {
       gd._libmainPeriodKey = null;
       applyPeriod(gd, gd._libmainPeriod || meta.defaultPeriod || meta.lookbackPeriod);
+    } else if (meta.seriesSelect && meta.seriesSelect.sharedY) {
+      sharedYRange(gd, meta, ind, ticked);
     } else if (!(meta.seriesSelect && meta.seriesSelect.keepY)) {
       Plotly.relayout(gd, { "yaxis.autorange": true });
     }
@@ -1572,12 +1618,12 @@
   }
 
   // sharedY: one range over every series of the period (the hidden groups too), like _shared_y_range
-  function sharedRange(valuesByCol, isLog) {
+  function sharedRange(valuesByCol, isLog, skip) {
     var lo = Infinity;
     var hi = -Infinity;
     var name, arr, i, v, span;
     for (name in valuesByCol) {
-      if (!Object.prototype.hasOwnProperty.call(valuesByCol, name)) continue;
+      if (!Object.prototype.hasOwnProperty.call(valuesByCol, name) || (skip && skip[name])) continue;
       arr = valuesByCol[name];
       for (i = 0; i < arr.length; i++) {
         v = arr[i];
@@ -1678,12 +1724,19 @@
       })(computed.dates[computed.dates.length - 1])],
       "xaxis.autorange": false,
       // with the Log toggle the scale is the user's: keep it across periods
-      "yaxis.type": meta.toggles
+      // a Log / Linear just picked (_libmainAxisType) holds
+      "yaxis.type": gd._libmainAxisType ? gd._libmainAxisType : meta.toggles
         ? ((gd.layout.yaxis && gd.layout.yaxis.type) || "linear")
         : computed.base === "MTD" ? "linear" : meta.logy ? "log" : "linear",
     };
+    // indicators not ticked stay out of the shared scale
+    var off = {};
+    columns.forEach(function (c, k) {
+      var nm = gd.data[k] && gd.data[k].name;
+      if ((meta.indicators || []).indexOf(nm) >= 0 && !(gd._libmainTicked || {})[nm]) off[c] = true;
+    });
     var shared = !meta.yaxisRange && meta.sharedY
-      ? sharedRange(computed.valuesByCol, yRelayout["yaxis.type"] === "log")
+      ? sharedRange(computed.valuesByCol, yRelayout["yaxis.type"] === "log", off)
       : null;
     if (meta.yaxisRange) {
       yRelayout["yaxis.range"] = meta.yaxisRange;
@@ -1930,7 +1983,9 @@
       gd._libmainPeriodKey = null;
       var cur = gd._libmainPeriod;
       gd._libmainPeriod = null;
+      gd._libmainAxisType = e["yaxis.type"];
       applyPeriod(gd, cur);
+      gd._libmainAxisType = null;
       return;
     }
     onPeriodChange(gd, lookbackLabel(e) || activePeriodLabel(gd, meta));
@@ -10328,7 +10383,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>antes: 70s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-29
+<pre>antes: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-30
 </pre>
 </div>
 </div>
@@ -10342,7 +10397,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>depois: 68s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-29
+<pre>depois: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-30
 </pre>
 </div>
 </div>
