@@ -1261,6 +1261,15 @@
     return a && a["meta.lookbackFreq"];
   }
 
+  // the update a click on the Plotly period menu sends
+  function pickPeriod(gd, meta, lab) {
+    var upd = { "meta.lookbackPeriod": lab }, Plotly = getPlotly();
+    var m = periodMenuIndex(gd, meta);
+    var b = m < 0 ? -1 : buttonIndex(gd, m, function (bt) { return cleanMenuLabel(bt.label) === lab; });
+    if (b >= 0) upd["updatemenus[" + m + "].active"] = b;
+    if (Plotly) Plotly.relayout(gd, upd);
+  }
+
   function menuRow(gd, meta, box) {
     var doc = root.document, ctl = {};
     var mk = function (tag) {
@@ -1275,13 +1284,7 @@
     };
     // period: a bar with the usual periods, the rest (and Custom) in a dropdown at its end;
     // each pick sends the same update a click on the Plotly menu does
-    var pick = function (lab) {
-      var upd = { "meta.lookbackPeriod": lab };
-      var m = periodMenuIndex(gd, meta);
-      var b = m < 0 ? -1 : buttonIndex(gd, m, function (bt) { return cleanMenuLabel(bt.label) === lab; });
-      if (b >= 0) upd["updatemenus[" + m + "].active"] = b;
-      relay(upd);
-    };
+    var pick = function (lab) { pickPeriod(gd, meta, lab); };
     // accent: plot_custom(accent=...), e.g. the house red; a neutral blue-grey otherwise
     ctl.period = periodBar(meta.periods || [], pick, meta.accent || TOGGLE_ON_STROKE, function (k) {
       return rowText(meta, k);
@@ -2142,6 +2145,7 @@
     }
     bindDragShade(gd, meta);
     bindLongPress(gd, meta);
+    bindDoubleMax(gd, meta);
     syncCustomBox(gd, meta, gd._libmainPeriod);
 
     gd.addEventListener("plotly_relayout", function (ev) {
@@ -2408,6 +2412,52 @@
       },
       true
     );
+  }
+
+  /* Double click / double tap on the plot: back to Max (Plotly's own double click is off). */
+  var DOUBLE_MS = 500;
+  var DOUBLE_SLOP_PX = 20;
+  var CLICK_SLOP_PX = 5;
+
+  function bindDoubleMax(gd, meta) {
+    var down = null, last = null, touchAt = 0;
+    var max = ["Max", "Max (M)"].filter(function (p) { return (meta.periods || []).indexOf(p) >= 0; })[0];
+    if (!max) return;
+    var near = function (a, b, px) { return Math.abs(a.x - b.x) <= px && Math.abs(a.y - b.y) <= px; };
+    var start = function (ev, pt) {
+      var a = plotArea(gd), r = gd.getBoundingClientRect(), x = pt.clientX - r.left, y = pt.clientY - r.top;
+      // only the plot: the legend, the menus and the Y labels keep their own clicks
+      var inside = a && !menuItem(ev) && x >= a.l && x <= a.l + a.w && y >= a.t && y <= a.t + a.h;
+      // timeStamp, not Date.now(): a heavy redraw delays the handler, not the finger
+      down = inside ? { x: pt.clientX, y: pt.clientY, t: ev.timeStamp } : null;
+      if (!inside) last = null;
+    };
+    var end = function (ev, pt, slop) {
+      var up = { x: pt.clientX, y: pt.clientY, t: ev.timeStamp };
+      var click = down && near(down, up, slop) && up.t - down.t < DOUBLE_MS;
+      down = null;
+      if (click && last && up.t - last.t < DOUBLE_MS && near(last, up, DOUBLE_SLOP_PX)) {
+        last = null;
+        if (gd._libmainPeriod !== max) pickPeriod(gd, meta, max);
+        return;
+      }
+      last = click ? up : null;
+    };
+    // a tap also sends emulated mouse events: they do not count as a second click
+    var emulated = function () { return Date.now() - touchAt < 1000; };
+    gd.addEventListener("mousedown", function (ev) { if (ev.button === 0 && !emulated()) start(ev, ev); }, true);
+    root.addEventListener("mouseup", function (ev) { if (down && !emulated()) end(ev, ev, CLICK_SLOP_PX); }, true);
+    var opts = { passive: true, capture: true };
+    gd.addEventListener("touchstart", function (ev) {
+      touchAt = Date.now();
+      if (ev.touches.length === 1) start(ev, ev.touches[0]);
+      else down = last = null;
+    }, opts);
+    gd.addEventListener("touchend", function (ev) {
+      touchAt = Date.now();
+      if (down && ev.changedTouches.length) end(ev, ev.changedTouches[0], LONG_PRESS_SLOP_PX);
+    }, opts);
+    gd.addEventListener("touchcancel", function () { down = last = null; }, opts);
   }
 
   function bindDragShade(gd, meta) {
@@ -10383,7 +10433,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>antes: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-30
+<pre>antes: 70s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/antes/2026-12-31
 </pre>
 </div>
 </div>
@@ -10397,7 +10447,7 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>depois: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-30
+<pre>depois: 69s -&gt; /home/user/Pandhora Dropbox/Pandhora/gestao/projects/portfolio/monitor/ajuste_vol/depois/2026-12-31
 </pre>
 </div>
 </div>
